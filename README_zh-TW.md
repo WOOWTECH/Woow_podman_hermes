@@ -576,6 +576,8 @@ docs/migration-rehearsal-toypark1234.md   遷移端對端預演的實際輸出
 | 少了某個以前 `deploy.sh` 會裝的工具 | 把它加進 `container/Containerfile` 後重建。依設計，現在不會再往執行中的容器安裝任何東西。 |
 | 登出或重開機後單元消失 | `loginctl show-user $USER -p Linger` 必須是 `yes`。 |
 | `install.sh` 或 `upgrade.sh` 停在 "no LLM provider key" | 在 `hermes.env` 放一個金鑰；供應商設在 dashboard 或 `config.yaml` 時改加 `--no-llm`。 |
+| `hermes-agent` 起不來：`hermes-extra.env: no such file or directory` | 單元的第二個 env 檔被刪了。執行 `scripts/install.sh`，它會重新建立（空檔，0600）。 |
+| Cockpit 設定頁說 Hermes 沒有設定 | 從這份 checkout 執行一次 `scripts/install.sh`：它會把 checkout 路徑記在 `~/.config/hermes/package-dir`。 |
 | Omnigent 回報 `REQUIRED_TERMINAL_EXITED`（`profile_mismatch`） | 配對時沒有直接執行同意：執行 `scripts/omnigent.sh pair ... --allow-direct-hermes`（[Omnigent](#omnigent)）。 |
 | Dashboard 正常，但 Omnigent 的 Hermes 回 401／沒有 API key | 金鑰只在容器環境變數裡。放進 `hermes.env`（`03-woow-dotenv` 會複製到 `/opt/data/.env`）後重啟。 |
 | `unable to find network with name or ID hermes` | 網路在 systemd 之外被刪除（`podman system reset`、`podman network rm`），但 `hermes-network.service` 仍是 active。再執行一次 `scripts/install.sh`：它會重啟該單元與容器。以同樣方式消失的 volume 會以**空的**重建並發出警告，請用 `scripts/restore.sh` 還原。 |

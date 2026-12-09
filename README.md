@@ -653,6 +653,8 @@ docs/migration-rehearsal-toypark1234.md   output of the end-to-end rehearsal of 
 | A tool that `deploy.sh` used to install is missing | Add it to `container/Containerfile` and rebuild. Nothing is installed into the running container any more, by design. |
 | Units gone after logout or reboot | `loginctl show-user $USER -p Linger` must say `yes`. |
 | `install.sh` or `upgrade.sh` stops with "no LLM provider key" | Put a key into `hermes.env`, or pass `--no-llm` when the provider is configured in the dashboard or `config.yaml`. |
+| `hermes-agent` does not start: `hermes-extra.env: no such file or directory` | The unit's second env file was deleted. Run `scripts/install.sh`, which creates it again (empty, 0600). |
+| The Cockpit settings page says Hermes has no settings | Run `scripts/install.sh` once from this checkout: it records the checkout in `~/.config/hermes/package-dir`. |
 | Omnigent reports `REQUIRED_TERMINAL_EXITED` (`profile_mismatch`) | The pairing was made without direct execution: run `scripts/omnigent.sh pair ... --allow-direct-hermes` ([Omnigent](#omnigent)). |
 | Omnigent's Hermes answers 401 / "no API key" while the dashboard works | The key is only in the container environment. Put it into `hermes.env` (`03-woow-dotenv` copies it to `/opt/data/.env`) and restart. |
 | `unable to find network with name or ID hermes` | The network was removed outside systemd (`podman system reset`, `podman network rm`) while `hermes-network.service` stayed active. Run `scripts/install.sh` again: it restarts that unit and the containers. A volume gone the same way is recreated **empty**, with a warning: restore it with `scripts/restore.sh`. |
