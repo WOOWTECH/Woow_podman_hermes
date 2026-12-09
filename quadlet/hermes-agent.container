@@ -54,6 +54,9 @@ Environment=HERMES_GID=1000
 
 # --- user-supplied values: public URL, LLM provider keys, GitHub token (0600 file, edited by the user) ---
 EnvironmentFile=%h/.config/hermes/hermes.env
+# Extra variables from the Cockpit settings page (field env_vars, 0600, created empty by install.sh).
+# Read after hermes.env, so a name set in both takes this file's value.
+EnvironmentFile=%h/.config/hermes/hermes-extra.env
 # --- generated secrets (install.sh creates them; never in a file in the repo or the unit) ---
 Secret=hermes-api-server-key,type=env,target=API_SERVER_KEY
 Secret=hermes-webhook-secret,type=env,target=WEBHOOK_SECRET

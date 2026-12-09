@@ -8,6 +8,7 @@ before the boot hook would: the two implementations must agree. Needs python3 an
     python3 tests/test-paseo-origin.py
 """
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +19,20 @@ FILE = REPO / 'container/rootfs/opt/woow/paseo_origin.py'
 spec = importlib.util.spec_from_file_location('paseo_origin', FILE)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+# The Cockpit settings page (app settings engine + config/settings.json) writes HERMES_DASHBOARD_PUBLIC_URL, the
+# Paseo adapter's primary origin, without running install.sh. Its public_url field takes hermes_origin's grammar
+# without the optional trailing slash, so the next install or upgrade never refuses a value it wrote, and it agrees
+# with the boot hook on the cases below.
+spec = importlib.util.spec_from_file_location('woow_app_settings', REPO / 'scripts/lib/woow_app_settings.py')
+engine = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(engine)
+MANIFEST = engine.validate_manifest(json.loads((REPO / 'config/settings.json').read_text(encoding='utf-8')))
+PUBLIC_URL = next(field for field in MANIFEST['fields'] if field['key'] == 'public_url')
+
+
+def settings_page(value):
+    """The value the settings page stores for public_url (surrounding blanks trimmed), or raises engine.Refusal."""
+    return engine.normalize(PUBLIC_URL, value, reserved=frozenset(), outside=frozenset())
 
 VALID = ('https://ha.example', 'http://homeassistant.local:8123', 'http://[::1]:8123',
          'https://hermes-openclaw.woowtech.io', 'http://127.0.0.1:19119', 'http://localhost:19119')
@@ -58,6 +73,26 @@ class OriginTests(unittest.TestCase):
         for value in INVALID:
             with self.subTest(value=value):
                 self.assertNotEqual(shell_origin(value)[0], 0)
+
+    def test_settings_page_agrees(self):
+        # Exact origins only, written as they are: no trailing slash (install.sh and the hook would drop one,
+        # the page refuses it instead), and a value with surrounding blanks is stored trimmed.
+        for value in VALID:
+            with self.subTest(value=value):
+                self.assertEqual(settings_page(value), value)
+                with self.assertRaises(engine.Refusal):
+                    settings_page(value + '/')
+        for value in INVALID:
+            with self.subTest(value=value):
+                try:
+                    stored = settings_page(value)
+                except engine.Refusal:
+                    continue
+                self.assertIn(stored, VALID)
+                self.assertEqual(module.canonical_origin(stored), stored)
+        for value in ('https://hermes.example.com/hermes', 'https://ha.example:65536', 'https://ha.example:08080'):
+            with self.subTest(value=value), self.assertRaises(engine.Refusal):
+                settings_page(value)
 
     def test_invalid_input_is_not_echoed(self):
         secret = 'https://user:unique-test-secret@ha.example'

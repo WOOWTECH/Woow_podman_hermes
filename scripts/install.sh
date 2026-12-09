@@ -64,6 +64,9 @@ if ((${#sets[@]})) && [[ -f $ENV_FILE && -O $ENV_FILE ]]; then
   sets_applied=1
 fi
 ql_env_ensure "$ENV_EXAMPLE" "$ENV_FILE"
+# The Cockpit settings page: package-dir and the extra env file the unit reads (also on the first
+# run, so the page can be used to fill the settings in before the review).
+hermes_settings_files
 if [[ $QL_ENV_CREATED == 1 && $accept == 0 && ${#sets[@]} == 0 ]]; then
   ql_info "review $ENV_FILE (at least the provider key or --no-llm, and the public URL), then run $0 again"
   exit 0

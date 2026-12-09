@@ -79,7 +79,8 @@ scripts/install.sh                     # 建置映像、產生單元、驗證、
 
 ## 設定
 
-編輯 `~/.config/hermes/hermes.env`，再執行一次 `scripts/install.sh`。
+編輯 `~/.config/hermes/hermes.env`，再執行一次 `scripts/install.sh`。供應商金鑰、公開網址與額外環境變數也可以在
+[Cockpit 設定頁](#cockpit-設定頁)修改。
 
 | 鍵 | 預設 | 說明 |
 |---|---|---|
@@ -106,6 +107,31 @@ routes），dashboard TUI 就是從那裡讀取的。開機 hook `03-woow-dotenv
 改變時**才寫入 `MINIMAX_API_KEY`、`OPENROUTER_API_KEY`、`LITELLM_API_KEY` 與 `GITHUB_TOKEN`，所以在 dashboard 改過的金鑰重啟後
 仍會保留（0.20.0 每次開機都重寫整個檔案）。`hermes.env` 裡的空值不會動到該檔；要刪除金鑰請在 dashboard 操作。
 由單元管理的 secrets 會從該檔移除，因為那裡的副本會蓋過 podman secret。
+
+### Cockpit 設定頁
+
+WOOWTECH Cockpit（「工具 → 應用軟體 → Hermes → 設定」）不必開終端機就能修改給使用者調整的設定，項目與
+Home Assistant 外掛、PaaS 服務頁對齊。它以這個使用者身分執行 `scripts/settings.py`：共用的應用設定引擎
+（協定 v2，逐位元組複製在 `scripts/lib/woow_app_settings.py`）加上 `config/settings.json` 的欄位清單。
+`install.sh` 會把這份 checkout 的路徑寫進 `~/.config/hermes/package-dir`，Cockpit 才找得到它。
+
+| 項目 | 存放位置 | 生效方式 |
+|---|---|---|
+| MiniMax、OpenRouter、LiteLLM API 金鑰；GitHub token | `hermes.env`（0600）的 `MINIMAX_API_KEY`、`OPENROUTER_API_KEY`、`LITELLM_API_KEY`、`GITHUB_TOKEN` | 重新啟動 `hermes-agent` |
+| 儀表板公開網址（進階，需再次確認） | `HERMES_DASHBOARD_PUBLIC_URL` 與 `HERMES_BASE_URL`，一律相同 | 重新啟動 `hermes-agent` |
+| 額外環境變數（進階） | `~/.config/hermes/hermes-extra.env`（0600），單元的第二個 `EnvironmentFile=` | 重新啟動 `hermes-agent` |
+
+- 金鑰永遠不會顯示，留空表示不變更。設定頁**不能清除**金鑰：`03-woow-dotenv` 只在金鑰改變時複製到
+  `/opt/data/.env`，從不刪除，清掉 `hermes.env` 那一行，舊金鑰仍會繼續使用。要刪除請在 dashboard 操作。
+- 公開網址必須是精確 Origin（`scheme://主機[:埠]`，不含路徑與結尾的 `/`），也就是 `install.sh` 檢查的格式。
+  帶路徑前綴的網址（只用 OAuth）仍要手動寫進 `hermes.env`。
+- 額外環境變數會傳給容器內的程序，與寫在 `hermes.env` 的 `MCP_*` 相同；兩個檔案有同名變數時以這個檔案為準。
+  Omnigent 對話與聊天 TUI 只讀 `/opt/data/.env`，它們要用的金鑰請在 dashboard 設定。單元、映像或套件設定的名稱
+  （`HERMES_*`、`WOOW_*`、`API_SERVER_*`、`GATEWAY_*`、`WEBHOOK_*`、供應商金鑰與映像自帶的變數）會被拒絕。
+  這些值會以明文顯示在設定頁。
+- 設定頁只用 `systemctl --user try-restart`：已停止的 Hermes 不會被啟動，下次啟動時才讀到新值。
+- 換了 OpenRouter 金鑰，`fix-model-routes.py` 當初連同金鑰寫進 `config.yaml` 的舊版 `@openai:`／GLM model routes
+  不會跟著更新，請在 dashboard 一併修改。
 
 ### LiteLLM 等 OpenAI 相容閘道
 
@@ -509,11 +535,13 @@ container/fix-model-routes.py      冪等的 model route 修正，由 woow-provi
 quadlet/                           帶 @@VAR@@ 標記的單元；quadlet/render-vars 為白名單
 systemd/hermes-provision.service   gateway 健康後執行 woow-provision 的 oneshot
 config/hermes.env.example          ~/.config/hermes/hermes.env 的範本
+config/settings.json               Cockpit 設定頁的欄位清單（應用設定協定 v2）
 config/golden-config.yaml          參考設定（不會自動套用）
 scripts/                           build-image、install、upgrade、uninstall、backup、restore、
                                    migrate-legacy、omnigent（選用的 Omnigent 插件）
 scripts/legacy-common.sh           rename 與 capture 回復輔助函式、可寫層判斷、volume 沿用驗證
-scripts/lib/                       內嵌的 quadlet-lib（請勿修改；CI 會檢查其雜湊）
+scripts/settings.py                Cockpit 設定頁的進入點（執行下方的引擎）
+scripts/lib/                       內嵌的 quadlet-lib 與應用設定引擎（請勿修改；CI 會檢查雜湊）
 tests/dryrun.sh                    產生單元 + Quadlet 4.9.3 dry-run + systemd-analyze verify（CI 與本機）
 tests/patch-anchors.sh             對照釘版上游 tag 檢查修補與契約（CI）
 tests/test-config-contract.py      靜態檢查映像／單元／佈建契約（CI）
@@ -528,7 +556,8 @@ tests/rollback-model.sh            以 tests/shims 驗證回復模型、可寫�
 tests/resource-recreate.sh         在 systemd 之外被刪除的網路／volume 會重建（CI）
 tests/install-flags.sh             upgrade.sh 傳遞的安裝選項、供應商金鑰檢查、--set 警告（CI）
 tests/test-paseo-vendor.py         Paseo 主機介面的釘版與封裝（CI）
-tests/test-paseo-origin.py         額外 Paseo Origin 的驗證，開機 hook 與 install.sh 一致（CI）
+tests/test-paseo-origin.py         額外 Paseo Origin 的驗證，開機 hook、install.sh 與設定頁一致（CI）
+tests/app-settings.sh              以 PATH 替身驗證 Cockpit 設定協定（CI）
 tests/shims/                       podman 與 systemctl 測試替身；不會建立任何容器
 docs/odoo-posting.md               原本放在 deploy/podman/SKILL.md 的 Odoo cron 筆記
 docs/migration-rehearsal-toypark1234.md   遷移端對端預演的實際輸出

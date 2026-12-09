@@ -9,6 +9,10 @@ APP=hermes
 PODMAN_MIN=4.9
 ENV_EXAMPLE=$REPO/config/$APP.env.example
 ENV_FILE=$HOME/.config/$APP/$APP.env
+# Extra environment variables of the agent, written by the Cockpit settings page (scripts/settings.py,
+# field env_vars) and read by hermes-agent.container through a second EnvironmentFile=. install.sh
+# never loads it, so its names are not subject to the credential check below.
+EXTRA_ENV_FILE=$HOME/.config/$APP/$APP-extra.env
 BACKUP_ROOT=$HOME/.local/share/woow-backups/$APP
 # container:unit pairs the units create (legacy-collision guard)
 CONTAINERS=("hermes-agent:hermes-agent.service" "hermes-postgresql:hermes-postgres.service" "hermes-redis:hermes-redis.service")

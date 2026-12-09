@@ -39,6 +39,36 @@ hermes_check_env() {
   ql_die "no LLM provider key in $ENV_FILE (MINIMAX_API_KEY, OPENROUTER_API_KEY or LITELLM_API_KEY). Set one, or run with --no-llm (scripts/upgrade.sh passes it on) when the provider is configured in the dashboard or in config.yaml instead"
 }
 
+# hermes_settings_files: what the Cockpit settings page needs on this host (app settings protocol v2,
+# config/settings.json). ~/.config/hermes/package-dir names this checkout, so Cockpit runs its
+# scripts/settings.py as this user; ~/.config/hermes/hermes-extra.env holds the page's extra
+# environment variables and has to exist, because hermes-agent.container reads it with
+# EnvironmentFile= and podman does not start a container whose env file is missing. An existing
+# extra file is kept as it is (only its mode is set back to 0600). Nothing is written on --dry-run.
+hermes_settings_files() {
+  local dir=$HOME/.config/$APP
+  [[ ${QL_DRY_RUN:-0} == 1 ]] && return 0
+  if [[ ! -d $dir ]]; then
+    (umask 077 && mkdir -p -- "$dir") || ql_die "cannot create $dir"
+  fi
+  if [[ -L $EXTRA_ENV_FILE || (-e $EXTRA_ENV_FILE && ! -f $EXTRA_ENV_FILE) ]]; then
+    ql_die "$EXTRA_ENV_FILE is not a regular file (a symlink?); remove it and run again"
+  elif [[ -f $EXTRA_ENV_FILE ]]; then
+    [[ -O $EXTRA_ENV_FILE ]] || ql_die "$EXTRA_ENV_FILE is not owned by $(id -un)"
+    chmod 600 -- "$EXTRA_ENV_FILE" || ql_die "cannot chmod 600 $EXTRA_ENV_FILE"
+  else
+    (umask 077 && printf '%s\n' \
+      "# $EXTRA_ENV_FILE (mode 0600): extra environment variables of hermes-agent." \
+      '# Written by the Cockpit settings page (scripts/settings.py, field env_vars); read through a second' \
+      '# EnvironmentFile= after hermes.env, so a name set here wins over the same name there.' \
+      >"$EXTRA_ENV_FILE") || ql_die "cannot create $EXTRA_ENV_FILE"
+  fi
+  if ! (umask 077 && printf '%s\n' "$REPO" >"$dir/package-dir.tmp") \
+    || ! mv -f -- "$dir/package-dir.tmp" "$dir/package-dir"; then
+    ql_die "cannot write $dir/package-dir"
+  fi
+}
+
 # hermes_wait_provision <timeout>: the oneshot provisioning unit must finish (it enables the tools
 # and plugins once, fixes the model routes and writes the defaults after the gateway is up)
 _hermes_provision_done() {
