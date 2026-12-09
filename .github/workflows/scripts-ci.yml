@@ -43,5 +43,5 @@ jobs:
       - name: Secret-hygiene (A10) short-secret false positive vs genuine leak
         run: tests/secret-hygiene.sh
 
-      - name: Cockpit settings page contract (engine 2.0.1, config/settings.json, install.sh's part)
+      - name: Cockpit settings page contract (engine 2.0.2, config/settings.json, install.sh's part)
         run: tests/app-settings.sh
