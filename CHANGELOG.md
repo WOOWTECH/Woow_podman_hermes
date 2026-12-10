@@ -4,6 +4,8 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+- Settings engine 2.0.3 candidate (Woow_cockpit commit `07c1731e0087e78274d846d540e377fc8159e379`): bound replay checks the observed run ID under the settings lock; new run IDs include random entropy. Legacy unbound replay remains available to old clients.
+
 ### Added
 - **Cockpit settings page (app settings protocol v2)**, aligned with the Home Assistant add-on and the
   PaaS service page. `scripts/settings.py` runs the shared engine `scripts/lib/woow_app_settings.py`
