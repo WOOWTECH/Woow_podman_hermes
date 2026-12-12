@@ -88,7 +88,9 @@ Re-running `install.sh` is safe: with nothing changed it restarts nothing.
 
 ## Configure
 
-Edit `~/.config/hermes/hermes.env`, then run `scripts/install.sh` again.
+Edit `~/.config/hermes/hermes.env`, then run `scripts/install.sh` again. The provider keys, the
+public URL and extra environment variables can also be set on the
+[Cockpit settings page](#cockpit-settings-page).
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -117,6 +119,35 @@ their value in `hermes.env` changed** since the last start, so a key edited in t
 across restarts (0.20.0 rewrote the file on every boot). An empty value in `hermes.env` leaves the
 file alone; delete a key in the dashboard. The secrets the unit manages are stripped from that file,
 because a copy there would override the podman secret.
+
+### Cockpit settings page
+
+The WOOWTECH Cockpit (*Tools → Applications → Hermes → Settings*) edits the user-facing settings
+without a terminal, aligned with the Home Assistant add-on and the PaaS service page. It runs
+`scripts/settings.py` as this user: the shared app settings engine (protocol v2, vendored
+byte-identical at `scripts/lib/woow_app_settings.py`) with the fields of `config/settings.json`.
+`install.sh` records this checkout in `~/.config/hermes/package-dir` so that Cockpit finds it.
+
+| Field | Stored as | Applied by |
+|---|---|---|
+| MiniMax, OpenRouter, LiteLLM API key; GitHub token | `MINIMAX_API_KEY`, `OPENROUTER_API_KEY`, `LITELLM_API_KEY`, `GITHUB_TOKEN` in `hermes.env` (0600) | a restart of `hermes-agent` |
+| Dashboard public URL (advanced; asks for confirmation) | `HERMES_DASHBOARD_PUBLIC_URL` and `HERMES_BASE_URL`, always equal | a restart of `hermes-agent` |
+| Extra environment variables (advanced) | `~/.config/hermes/hermes-extra.env` (0600), the unit's second `EnvironmentFile=` | a restart of `hermes-agent` |
+
+- A key is never shown, and an empty value keeps the stored one. A key **cannot be cleared** there:
+  `03-woow-dotenv` copies a key to `/opt/data/.env` only when it changes and never deletes one, so a
+  cleared line would leave the old key in use. Delete a key in the dashboard.
+- The public URL must be an exact origin (`scheme://host[:port]`, no path, no trailing slash), the
+  grammar `install.sh` checks. A path-prefixed URL (OAuth only) is still set in `hermes.env` by hand.
+- The extra variables reach the processes of the container, like `MCP_*` lines in `hermes.env`; a
+  name set in both files takes this file's value. Omnigent conversations and the chat TUI read only
+  `/opt/data/.env`, so keys they need belong in the dashboard. Names the unit, the image or the
+  package sets (`HERMES_*`, `WOOW_*`, `API_SERVER_*`, `GATEWAY_*`, `WEBHOOK_*`, the provider keys and
+  the image's own variables) are refused. The page shows these values in plain text.
+- The page only uses `systemctl --user try-restart`: a stopped Hermes stays stopped and reads the new
+  values when it is started again.
+- A new OpenRouter key does not reach the legacy `@openai:`/GLM model routes that
+  `fix-model-routes.py` wrote into `config.yaml` with the key of the time; update those in the dashboard.
 
 ### OpenAI-compatible gateway such as LiteLLM
 
@@ -577,12 +608,15 @@ container/fix-model-routes.py      idempotent model-route fix, run by woow-provi
 quadlet/                           units with @@VAR@@ tokens; quadlet/render-vars is the whitelist
 systemd/hermes-provision.service   the oneshot that runs woow-provision after the gateway is healthy
 config/hermes.env.example          template for ~/.config/hermes/hermes.env
+config/settings.json               the fields of the Cockpit settings page (app settings protocol v2)
 config/golden-config.yaml          reference config (not applied automatically)
 scripts/                           build-image, install, upgrade, uninstall, backup, restore,
                                    migrate-legacy, omnigent (the optional Omnigent plugin)
 scripts/legacy-common.sh           the rename-vs-capture rollback helpers, the writable-layer
                                    decision and the volume adoption proof
-scripts/lib/                       vendored quadlet-lib (do not edit; CI checks its hash)
+scripts/settings.py                entry point of the Cockpit settings page (runs the engine below)
+scripts/lib/                       vendored quadlet-lib and app settings engine (do not edit; CI checks
+                                   their hashes)
 tests/dryrun.sh                    render + Quadlet 4.9.3 dry-run + systemd-analyze verify (CI and local)
 tests/patch-anchors.sh             the patches and contracts against the pinned upstream tag (CI)
 tests/test-config-contract.py      the image/unit/provisioning contract, statically (CI)
@@ -598,7 +632,9 @@ tests/rollback-model.sh            the rollback model, the writable-layer decisi
 tests/resource-recreate.sh         a network/volume removed behind systemd's back is recreated (CI)
 tests/install-flags.sh             upgrade.sh's install flags, the provider-key check, --set warnings (CI)
 tests/test-paseo-vendor.py         the Paseo adapter pins and packaging (CI)
-tests/test-paseo-origin.py         the extra Paseo origin validation, boot hook and install.sh (CI)
+tests/test-paseo-origin.py         the extra Paseo origin validation, boot hook, install.sh and the
+                                   settings page (CI)
+tests/app-settings.sh              the Cockpit settings contract against PATH shims (CI)
 tests/shims/                       podman and systemctl doubles; no container is ever created
 docs/odoo-posting.md               the Odoo cron notes that used to live in deploy/podman/SKILL.md
 docs/migration-rehearsal-toypark1234.md   output of the end-to-end rehearsal of the migration
@@ -617,6 +653,8 @@ docs/migration-rehearsal-toypark1234.md   output of the end-to-end rehearsal of 
 | A tool that `deploy.sh` used to install is missing | Add it to `container/Containerfile` and rebuild. Nothing is installed into the running container any more, by design. |
 | Units gone after logout or reboot | `loginctl show-user $USER -p Linger` must say `yes`. |
 | `install.sh` or `upgrade.sh` stops with "no LLM provider key" | Put a key into `hermes.env`, or pass `--no-llm` when the provider is configured in the dashboard or `config.yaml`. |
+| `hermes-agent` does not start: `hermes-extra.env: no such file or directory` | The unit's second env file was deleted. Run `scripts/install.sh`, which creates it again (empty, 0600). |
+| The Cockpit settings page says Hermes has no settings | Run `scripts/install.sh` once from this checkout: it records the checkout in `~/.config/hermes/package-dir`. |
 | Omnigent reports `REQUIRED_TERMINAL_EXITED` (`profile_mismatch`) | The pairing was made without direct execution: run `scripts/omnigent.sh pair ... --allow-direct-hermes` ([Omnigent](#omnigent)). |
 | Omnigent's Hermes answers 401 / "no API key" while the dashboard works | The key is only in the container environment. Put it into `hermes.env` (`03-woow-dotenv` copies it to `/opt/data/.env`) and restart. |
 | `unable to find network with name or ID hermes` | The network was removed outside systemd (`podman system reset`, `podman network rm`) while `hermes-network.service` stayed active. Run `scripts/install.sh` again: it restarts that unit and the containers. A volume gone the same way is recreated **empty**, with a warning: restore it with `scripts/restore.sh`. |

@@ -8,6 +8,10 @@
 #
 # tests/secret-hygiene.sh regression-tests app_secret_leak_status (scripts/common.sh), the helper
 # behind tests/smoke.sh's A10 check: no container, no shim, just the two sourced scripts.
+#
+# tests/app-settings.sh checks the Cockpit settings page contract (scripts/settings.py, the vendored
+# app settings engine and config/settings.json) against its own PATH shims (systemctl, systemd-run,
+# podman) and a throw-away home directory, and install.sh's part of it (hermes_settings_files).
 name: scripts-ci
 
 on:
@@ -38,3 +42,6 @@ jobs:
 
       - name: Secret-hygiene (A10) short-secret false positive vs genuine leak
         run: tests/secret-hygiene.sh
+
+      - name: Cockpit settings page contract (engine 2.0.2, config/settings.json, install.sh's part)
+        run: tests/app-settings.sh

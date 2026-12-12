@@ -4,6 +4,30 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+- Settings engine 2.0.4 candidate: refuse settings, actions and retries when systemd state cannot be confirmed, before writing settings or starting a job; pinned by SHA-256.
+
+- Settings engine 2.0.3 candidate (Woow_cockpit commit `07c1731e0087e78274d846d540e377fc8159e379`): bound replay checks the observed run ID under the settings lock; new run IDs include random entropy. Legacy unbound replay remains available to old clients.
+
+### Added
+- **Cockpit settings page (app settings protocol v2)**, aligned with the Home Assistant add-on and the
+  PaaS service page. `scripts/settings.py` runs the shared engine `scripts/lib/woow_app_settings.py`
+  (2.0.1, vendored byte-identical from `WOOWTECH/Woow_cockpit` `app-settings/`) with the fields of
+  `config/settings.json`: the MiniMax, OpenRouter and LiteLLM API keys and the GitHub token (in
+  `hermes.env`, never shown; not clearable, because `03-woow-dotenv` never deletes a key from
+  `/opt/data/.env`), the dashboard public URL (advanced, asks for confirmation, exact origin only,
+  writes `HERMES_DASHBOARD_PUBLIC_URL` and `HERMES_BASE_URL` together) and extra environment variables
+  (advanced). A change restarts `hermes-agent` with `systemctl --user try-restart` only, so a stopped
+  Hermes stays stopped. `install.sh` writes `~/.config/hermes/package-dir`, the checkout Cockpit runs
+  the page from.
+- Settings engine 2.0.2 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by the tests): numbers beyond 2^53 are refused instead of failing the settings page; a podman failure shows a secret as unknown (`secret-unknown`) instead of not set, and clearing it is refused; apply checks the whole request and every env file it rewrites before the first secret is written, and a later failure says exactly what was stored (`partial`), which 重新套用 then applies; 重新套用 asks the run's confirmations again (`{"confirm": true}`). The tests' fake podman answers a missing secret with podman's own "no such secret" message.
+- **`~/.config/hermes/hermes-extra.env`**: a second `EnvironmentFile=` of `hermes-agent.container`, read
+  after `hermes.env`, for the page's extra environment variables. `install.sh` creates it empty (0600)
+  and `uninstall.sh --purge` keeps a copy in the final backup. The page refuses every name the unit, the
+  image or the package sets.
+- `tests/app-settings.sh` (scripts-ci) pins the engine and checks the manifest and the get/apply contract
+  against PATH shims; `tests/test-paseo-origin.py` runs the page's public URL rule through the same cases
+  as the boot hook and `install.sh`.
+
 ### Changed
 - **Optional plugin release pins** now name Paseo `v0.1.5-rc.3` at
   `7b9c88d032672f688c88df222e384ce3bc1af2f2` and Omnigent `v0.1.0-rc.21` at

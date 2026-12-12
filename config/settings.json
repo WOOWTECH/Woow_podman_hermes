@@ -1,0 +1,92 @@
+{
+  "schema": 2,
+  "app": "hermes",
+  "title": "Hermes Agent",
+  "env_file": ".config/hermes/hermes.env",
+  "version": [
+    {"git": "describe"},
+    {"changelog": "CHANGELOG.md"},
+    {"image_tag": "quadlet/hermes-agent.container"}
+  ],
+  "docs": {
+    "guide": "README_zh-TW.md",
+    "changelog": "CHANGELOG.md",
+    "homepage": "https://github.com/WOOWTECH/Woow_podman_hermes"
+  },
+  "units": ["hermes-agent.service"],
+  "fields": [
+    {
+      "key": "minimax_api_key",
+      "label": "MiniMax API 金鑰",
+      "description": "只有在這裡修改時才會寫入 Hermes，在儀表板裡改的金鑰不會被覆蓋。存在權限 0600 的 hermes.env，不會顯示；留空表示不變更。「已設定」只代表 hermes.env 有值，在儀表板輸入的金鑰不算在內。這裡無法清除已寫入的金鑰（Hermes 只在值改變時把它複製到 /opt/data/.env，從不刪除），要移除請在 Hermes 儀表板刪除。儲存後會重新啟動 Hermes。",
+      "type": "password",
+      "maxlength": 1024,
+      "apply": "runtime",
+      "env": "MINIMAX_API_KEY",
+      "restart": ["hermes-agent.service"]
+    },
+    {
+      "key": "openrouter_api_key",
+      "label": "OpenRouter API 金鑰",
+      "description": "規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes，不會覆蓋在儀表板裡改的金鑰；留空表示不變更，這裡無法清除，要移除請在儀表板刪除。舊版 WebUI 用的 @openai:／GLM 模型路由在第一次佈建時已把金鑰寫進 config.yaml，不會跟著更換，請在儀表板一併更新。儲存後會重新啟動 Hermes。",
+      "type": "password",
+      "maxlength": 1024,
+      "apply": "runtime",
+      "env": "OPENROUTER_API_KEY",
+      "restart": ["hermes-agent.service"]
+    },
+    {
+      "key": "litellm_api_key",
+      "label": "LiteLLM API 金鑰",
+      "description": "OpenAI 相容閘道（例如 LiteLLM）的金鑰，config.yaml 以 key_env: LITELLM_API_KEY 引用（見說明文件「OpenAI 相容閘道」一節）。規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes；留空表示不變更，這裡無法清除，要移除請在儀表板刪除。儲存後會重新啟動 Hermes。",
+      "type": "password",
+      "maxlength": 1024,
+      "apply": "runtime",
+      "env": "LITELLM_API_KEY",
+      "restart": ["hermes-agent.service"]
+    },
+    {
+      "key": "github_token",
+      "label": "GitHub token",
+      "description": "提高技能中心（Skills Hub）的 GitHub API 速率上限（每小時 60 次 → 5000 次），不需要任何權限範圍。規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes；留空表示不變更，這裡無法清除，要移除請在儀表板刪除。儲存後會重新啟動 Hermes。",
+      "type": "password",
+      "maxlength": 1024,
+      "apply": "runtime",
+      "env": "GITHUB_TOKEN",
+      "restart": ["hermes-agent.service"]
+    },
+    {
+      "key": "public_url",
+      "label": "儀表板公開網址",
+      "description": "瀏覽器開啟儀表板的完整來源：scheme://主機[:埠]，不含路徑與結尾的「/」；透過 HTTPS 反向代理或通道使用時填它的 https:// 來源。登入 MCP 伺服器時 OAuth 導回這個網址，Paseo 外掛也只接受來自這個來源的瀏覽器請求；HERMES_BASE_URL 會自動設成相同的值。本機迴路位址（預設 http://127.0.0.1:19119）的儀表板照常可用。儲存後會重新啟動 Hermes。",
+      "type": "text",
+      "group": "advanced",
+      "maxlength": 2048,
+      "pattern": "https?://([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.?|\\[[0-9A-Fa-f:.]+\\])(:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?",
+      "placeholder": "例如 https://hermes.example.com",
+      "default": "http://localhost:19119",
+      "required": true,
+      "apply": "runtime",
+      "env": ["HERMES_DASHBOARD_PUBLIC_URL", "HERMES_BASE_URL"],
+      "restart": ["hermes-agent.service"],
+      "confirm_change": "會改變 MCP OAuth 的回呼網址：在 OAuth 服務端登記過舊網址的 MCP 伺服器要改登記新網址並重新登入；Paseo 外掛之後只接受從新網址開啟的儀表板。儲存後會重新啟動 Hermes。確定要變更？"
+    },
+    {
+      "key": "env_vars",
+      "label": "額外環境變數",
+      "description": "進階設定，會傳給 Hermes 容器裡的程序，每一筆是一個 KEY=VALUE，例如 MCP 伺服器用的 MCP_* 變數。存在權限 0600 的 ~/.config/hermes/hermes-extra.env，與 hermes.env 同名時以這裡為準；值會以明文顯示在這個頁面。Omnigent 對話與聊天終端機只讀 /opt/data/.env，讀不到這裡的值，給它們用的金鑰請在 Hermes 儀表板設定。HERMES_*、WOOW_*、API_SERVER_*、GATEWAY_*、WEBHOOK_*、映像自帶的變數與上方的金鑰由套件或其他項目管理，不能在這裡設定。儲存後會重新啟動 Hermes。",
+      "type": "env_list",
+      "group": "advanced",
+      "storage": {"kind": "env_block", "file": ".config/hermes/hermes-extra.env"},
+      "max_items": 64,
+      "allow_chars": " \"'\\$`%",
+      "deny": [
+        "HERMES_*", "WOOW_*", "API_SERVER_*", "GATEWAY_*", "WEBHOOK_*", "MINIMAX_API_KEY", "OPENROUTER_API_KEY",
+        "LITELLM_API_KEY", "GITHUB_TOKEN", "S6_*", "DOTNET_*", "NODE_OPTIONS", "PLAYWRIGHT_*", "PYTHON*",
+        "VIRTUAL_ENV"
+      ],
+      "apply": "runtime",
+      "restart": ["hermes-agent.service"]
+    }
+  ]
+}

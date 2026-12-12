@@ -42,6 +42,7 @@ if ((purge)); then
       if podman volume exists "$v"; then ql_backup_volume "$v" "$final" >/dev/null; fi
     done
     if [[ -f $ENV_FILE ]]; then install -m 600 -- "$ENV_FILE" "$final/${ENV_FILE##*/}"; fi
+    if [[ -f $EXTRA_ENV_FILE ]]; then install -m 600 -- "$EXTRA_ENV_FILE" "$final/${EXTRA_ENV_FILE##*/}"; fi
     app_checksums "$final"
     ql_info "final backup: $final"
   fi
