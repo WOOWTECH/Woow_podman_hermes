@@ -4,6 +4,16 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [0.23.4-quadlet] - 2026-12-14
+
+### Added
+- Switch only the Cockpit settings source between the two supported starting
+  revisions and this release. Run `scripts/cockpit-source.py` with the approved
+  commit for a read-only check, add `--apply` to switch and keep the receipt
+  for rollback. See the [guide](README.md#update-only-the-cockpit-settings-source).
+  The agent image stays at `v0.22.5-woow4`. No service restart is required
+  for the switch.
+
 ## [0.23.3-quadlet] - 2026-12-14
 
 ### Fixed

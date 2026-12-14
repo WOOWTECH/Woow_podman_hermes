@@ -27,6 +27,10 @@ jobs:
     runs-on: ubuntu-24.04 # apt podman = 4.9.3, systemd 255: same as the WOOWTECH hosts
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The source switch tests use the two supported historical revisions.
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Install shellcheck
         run: |
@@ -48,3 +52,6 @@ jobs:
 
       - name: Cockpit checkout on install and rollback
         run: tests/package-dir.sh
+
+      - name: Cockpit source switch and receipt rollback
+        run: python3 -I -B tests/cockpit-source.py
