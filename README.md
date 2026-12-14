@@ -432,6 +432,45 @@ The dashboard is at `http://127.0.0.1:19119/` (user `admin`); from elsewhere use
 `ssh -L 19119:127.0.0.1:19119 <host>` or a tunnel. The gateway speaks the OpenAI API at
 `http://127.0.0.1:18642/v1` with `Authorization: Bearer <hermes-api-server-key>`.
 
+## Update only the Cockpit settings source
+
+Cockpit can read this package's updated settings program, guide and changelog by switching
+`~/.config/hermes/package-dir`. This operation leaves the agent running and the units, image,
+environment files and data unchanged. Applying settings later can still restart the service.
+
+Keep the previous checkout. It must be at one of these two Git commits.
+
+- `05b73f5ec4960b207a831936bf50ed9ff3180206`
+- `2cb48215e3e63fd8d1498be6697bc31498af66e6` (v0.23.3-quadlet)
+
+Use the service owner's account. Prepare a separate clean Git checkout under the same home directory.
+Source archives lack the Git metadata needed here. Set `TARGET` to the full 40-character commit ID
+from the approved release record. Verify the new checkout against it before running any code.
+From the new directory, run the read-only check first.
+
+```bash
+python3 -I -B scripts/cockpit-source.py --target-commit "$TARGET"
+```
+
+After a successful check, separately confirm service health, a recoverable backup and no active
+backup, installation, restore or settings job. Schedule downtime first if a fresh cold backup
+is required. The full upgrade procedure below still applies to service upgrades.
+For the settings source alone, add `--apply` to the same command and save the returned receipt ID.
+Reopen **Tools → Applications → Hermes → Settings**. Verify the six fields, guide and changelog
+without applying settings.
+
+To undo the switch, set `ID` to the successful switch's receipt ID and run this command from
+the same new checkout.
+
+```bash
+python3 -I -B scripts/cockpit-source.py --rollback "$ID"
+```
+
+Rollback restores only the pointer. Verify the original path and guide. Keep both directories and
+the receipts under `~/.local/state/hermes/cockpit-source/`. If any command fails, inspect the
+pointer, locks, receipt and running jobs before proceeding. Never overwrite another change or
+remove a lock to force a retry.
+
 ## Upgrade
 
 Keep the current checkout intact. Run the following command from a separate directory
