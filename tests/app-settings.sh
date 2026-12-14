@@ -409,6 +409,7 @@ helpers() { # helpers [--dry-run]: hermes_settings_files with HOME=$fake in a su
     # shellcheck source=../scripts/hermes-helpers.sh
     . "$REPO/scripts/hermes-helpers.sh"
     hermes_settings_files
+    hermes_publish_package_dir
   )
 }
 fail_sh() { printf 'app-settings: FAIL: %s\n' "$*" >&2; exit 1; }

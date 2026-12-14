@@ -113,7 +113,9 @@ routes），dashboard TUI 就是從那裡讀取的。開機 hook `03-woow-dotenv
 WOOWTECH Cockpit（「工具 → 應用軟體 → Hermes → 設定」）不必開終端機就能修改給使用者調整的設定，項目與
 Home Assistant 外掛、PaaS 服務頁對齊。它以這個使用者身分執行 `scripts/settings.py`：共用的應用設定引擎
 （協定 v2，逐位元組複製在 `scripts/lib/woow_app_settings.py`）加上 `config/settings.json` 的欄位清單。
-`install.sh` 會把這份 checkout 的路徑寫進 `~/.config/hermes/package-dir`，Cockpit 才找得到它。
+Cockpit 依 `~/.config/hermes/package-dir` 找到套件。首次安裝停下來等待填寫設定時，
+就會登記路徑，讓你能從頁面完成設定。升級則要等最後的煙霧測試通過才切換路徑。
+失敗時保留原值，原先沒有這個檔案時也不會新增。
 
 | 項目 | 存放位置 | 生效方式 |
 |---|---|---|
@@ -383,8 +385,10 @@ Dashboard 在 `http://127.0.0.1:19119/`（使用者 `admin`）；從其他機器
 
 ## 升級
 
+保留舊目錄，在另一個目錄取出已驗收的版本，再從新目錄執行下列指令。
+Cockpit 的 `~/.config/hermes/package-dir` 只記錄路徑。直接更新舊目錄會在檢查前改到原本的程式。
+
 ```bash
-git pull
 scripts/upgrade.sh                       # [--no-llm] [--set KEY=VALUE]... [--rebuild] [--no-backup]
 ```
 

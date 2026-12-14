@@ -51,6 +51,13 @@ while (($#)); do
 done
 dry=${QL_DRY_RUN:-0}
 
+# Only upgrade.sh defers publication until its own smoke test. A standalone --no-smoke
+# installation still publishes the checkout after its health checks.
+publish_checkout() {
+  [[ ${HERMES_UPGRADE_PID:-} == "$PPID" ]] && return 0
+  hermes_publish_package_dir || ql_die "cannot write $HOME/.config/$APP/package-dir"
+}
+
 # ---- 1. host preflight ------------------------------------------------------------------------
 ql_preflight "$PODMAN_MIN"
 ql_enable_linger
@@ -64,11 +71,12 @@ if ((${#sets[@]})) && [[ -f $ENV_FILE && -O $ENV_FILE ]]; then
   sets_applied=1
 fi
 ql_env_ensure "$ENV_EXAMPLE" "$ENV_FILE"
-# The Cockpit settings page: package-dir and the extra env file the unit reads (also on the first
-# run, so the page can be used to fill the settings in before the review).
+# The agent needs the extra env file before startup. On first review, Cockpit also needs
+# the checkout immediately so the user can finish configuring the service.
 hermes_settings_files
 if [[ $QL_ENV_CREATED == 1 && $accept == 0 && ${#sets[@]} == 0 ]]; then
   ql_info "review $ENV_FILE (at least the provider key or --no-llm, and the public URL), then run $0 again"
+  publish_checkout
   exit 0
 fi
 ((${#sets[@]} == 0 || sets_applied)) || app_apply_sets "${sets[@]}"
@@ -144,6 +152,7 @@ fi
 if ((no_start)); then
   systemctl --user daemon-reload
   ql_info "installed; not started (--no-start). Start with: systemctl --user start hermes-agent.service"
+  publish_checkout
   exit 0
 fi
 # The agent keeps its own state in SQLite; PostgreSQL and Redis are parity services, so they are
@@ -174,3 +183,4 @@ $APP is installed and healthy ($HERMES_IMAGE_TAG).
              (private terminal) podman secret inspect --showsecret --format '{{.SecretData}}' hermes-api-server-key
   Settings   $ENV_FILE (edit, then run scripts/install.sh again)
 EOF
+publish_checkout
