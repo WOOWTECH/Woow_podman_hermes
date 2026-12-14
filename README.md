@@ -126,7 +126,10 @@ The WOOWTECH Cockpit (*Tools → Applications → Hermes → Settings*) edits th
 without a terminal, aligned with the Home Assistant add-on and the PaaS service page. It runs
 `scripts/settings.py` as this user: the shared app settings engine (protocol v2, vendored
 byte-identical at `scripts/lib/woow_app_settings.py`) with the fields of `config/settings.json`.
-`install.sh` records this checkout in `~/.config/hermes/package-dir` so that Cockpit finds it.
+Cockpit finds this checkout through `~/.config/hermes/package-dir`. First-time setup
+registers it when the installer pauses for configuration, so you can use the page to
+complete setup. An upgrade changes this path only after its final smoke test passes.
+On failure the old path remains in place, or the file stays absent if it was absent before.
 
 | Field | Stored as | Applied by |
 |---|---|---|
@@ -431,8 +434,11 @@ The dashboard is at `http://127.0.0.1:19119/` (user `admin`); from elsewhere use
 
 ## Upgrade
 
+Keep the current checkout intact. Run the following command from a separate directory
+at the reviewed revision. Cockpit reads a path from `~/.config/hermes/package-dir`.
+Updating that directory in place would change its code before any checks run.
+
 ```bash
-git pull
 scripts/upgrade.sh                       # [--no-llm] [--set KEY=VALUE]... [--rebuild] [--no-backup]
 ```
 

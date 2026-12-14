@@ -39,9 +39,7 @@ hermes_check_env() {
   ql_die "no LLM provider key in $ENV_FILE (MINIMAX_API_KEY, OPENROUTER_API_KEY or LITELLM_API_KEY). Set one, or run with --no-llm (scripts/upgrade.sh passes it on) when the provider is configured in the dashboard or in config.yaml instead"
 }
 
-# hermes_settings_files: what the Cockpit settings page needs on this host (app settings protocol v2,
-# config/settings.json). ~/.config/hermes/package-dir names this checkout, so Cockpit runs its
-# scripts/settings.py as this user; ~/.config/hermes/hermes-extra.env holds the page's extra
+# Prepare the Cockpit settings page's extra env file before starting the agent. It holds the page's
 # environment variables and has to exist, because hermes-agent.container reads it with
 # EnvironmentFile= and podman does not start a container whose env file is missing. An existing
 # extra file is kept as it is (only its mode is set back to 0600). Nothing is written on --dry-run.
@@ -63,10 +61,17 @@ hermes_settings_files() {
       '# EnvironmentFile= after hermes.env, so a name set here wins over the same name there.' \
       >"$EXTRA_ENV_FILE") || ql_die "cannot create $EXTRA_ENV_FILE"
   fi
-  if ! (umask 077 && printf '%s\n' "$REPO" >"$dir/package-dir.tmp") \
-    || ! mv -f -- "$dir/package-dir.tmp" "$dir/package-dir"; then
-    ql_die "cannot write $dir/package-dir"
-  fi
+}
+
+# Point Cockpit at this checkout's settings.py. Return failures to the caller: upgrade.sh must
+# restore its snapshot even when this last step fails. Its if condition disables errexit here.
+hermes_publish_package_dir() {
+  local file=$HOME/.config/$APP/package-dir tmp
+  [[ ${QL_DRY_RUN:-0} == 1 ]] && return 0
+  tmp=$(mktemp -- "$file.XXXXXX") || return 1
+  ql_cleanup package_dir rm -f -- "$tmp"
+  printf '%s\n' "$REPO" >"$tmp" || return 1
+  mv -fT -- "$tmp" "$file"
 }
 
 # hermes_wait_provision <timeout>: the oneshot provisioning unit must finish (it enables the tools

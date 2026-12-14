@@ -4,6 +4,16 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [0.23.3-quadlet] - 2026-12-14
+
+### Fixed
+- Cockpit now uses the new checkout only after the upgrade smoke test succeeds.
+  If the upgrade fails, the previous path is preserved, including an absent file.
+  Keep both checkouts until the upgrade has been verified. First-time configuration
+  still registers the settings page. The agent image stays at `v0.22.5-woow4`.
+
+### Settings engine
+
 - Settings engine 2.0.5 (Woow_cockpit release 2026.12.12.2, commit `6cb2ca08b58e2d4d27f44c7518c0da51796421b4`; byte-identical, pinned by SHA-256): extra environment variables also refuse other spellings of a protected name, i.e. another case or extra `__` around it (`api_server_key`, `__HERMES_UID__`, `pythonpath`); names refused before keep the same error, and `config/settings.json` is unchanged. Requires Cockpit 2026.12.12.2 or later for bound replay: older Cockpit binds replays only for engines 2.0.3 and 2.0.4.
 
 - Settings engine 2.0.4 candidate: refuse settings, actions and retries when systemd state cannot be confirmed, before writing settings or starting a job; pinned by SHA-256.
@@ -29,6 +39,8 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 - `tests/app-settings.sh` (scripts-ci) pins the engine and checks the manifest and the get/apply contract
   against PATH shims; `tests/test-paseo-origin.py` runs the page's public URL rule through the same cases
   as the boot hook and `install.sh`.
+
+## [0.23.2-quadlet] - 2026-11-26
 
 ### Changed
 - **Optional plugin release pins** now name Paseo `v0.1.5-rc.3` at
