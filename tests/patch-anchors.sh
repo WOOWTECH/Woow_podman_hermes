@@ -11,35 +11,44 @@
 #     the venv entry point the adapter's wrapper replaces
 # The build fails on the same drift; this only moves the failure earlier (and into CI).
 #
-#   tests/patch-anchors.sh [--tag v0.22.5]
+#   tests/patch-anchors.sh [--tag v0.23.6]
 #
-# It downloads seven files from the upstream repository, so it needs network access. Without network
-# it reports SKIP and exits 0: the build still fails loudly on a moved anchor.
+# Downloads only reviewed source files at the immutable source commit. Missing files,
+# network failure and source drift fail the check; none is accepted as a passing skip.
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-TAG=${2:-}
-[[ ${1:-} == --tag && -n $TAG ]] || TAG=$(sed -n 's/.*hermes-agent:\([^@]*\)@.*/\1/p' "$REPO/scripts/common.sh" | head -n1)
+TAG=$(sed -n 's/.*hermes-agent:\([^@]*\)@.*/\1/p' "$REPO/scripts/common.sh" | head -n1)
+if (($#)); then
+  [[ $# == 2 && $1 == --tag && $2 == "$TAG" ]] || { echo "only the reviewed pinned tag is accepted" >&2; exit 1; }
+fi
 [[ -n $TAG ]] || { echo "cannot determine the upstream tag from scripts/common.sh" >&2; exit 1; }
-BASE=https://raw.githubusercontent.com/NousResearch/hermes-agent/$TAG
+REF=$(sed -n 's/^HERMES_UPSTREAM_REF=//p' "$REPO/scripts/common.sh")
+[[ $REF =~ ^[0-9a-f]{40}$ ]] || { echo "missing immutable upstream source ref" >&2; exit 1; }
+BASE=https://raw.githubusercontent.com/NousResearch/hermes-agent/$REF
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-files=(hermes_state_sessions.py hermes_cli/web_routers/mcp.py tools/mcp_oauth.py tools/approval.py
+files=(persistence/sqlite/conversation/_store/sessions.py hermes_cli/web_routers/mcp.py
+  tools/mcp/oauth.py tools/mcp/dashboard_oauth.py approval/gate.py
   hermes_cli/web_server.py hermes_cli/plugins_cmd.py docker/hermes-exec-shim.sh docker/s6-rc.d/dashboard/run)
 for f in "${files[@]}"; do
   mkdir -p "$WORK/$(dirname "$f")"
-  if ! curl -fsSL -m 30 -o "$WORK/$f" "$BASE/$f"; then
-    echo "SKIP patch-anchors: cannot fetch $BASE/$f (no network?)"
-    exit 0
+  if ! curl -fsSL --retry 4 --retry-all-errors -m 30 -o "$WORK/$f" "$BASE/$f"; then
+    echo "FAIL patch-anchors: required upstream source unavailable: $f" >&2
+    exit 1
   fi
 done
 
 fails=0
 # scoped-prompt-gc.py patches in place, then verifies; run it against a copy of the module.
-mkdir -p "$WORK/gc"
-cp "$WORK/hermes_state_sessions.py" "$WORK/gc/"
-if python3 "$REPO/container/patches/scoped-prompt-gc.py" --directory "$WORK/gc" >/dev/null \
-  && python3 "$REPO/container/patches/scoped-prompt-gc.py" --directory "$WORK/gc" --check >/dev/null; then
+python3 - "$REPO/container/upstream.json" "$WORK" <<'PY'
+import hashlib, json, pathlib, sys
+lock = json.loads(pathlib.Path(sys.argv[1]).read_text())
+for name, digest in lock['source_sha256'].items():
+    assert hashlib.sha256((pathlib.Path(sys.argv[2]) / name).read_bytes()).hexdigest() == digest, name
+PY
+if python3 "$REPO/container/patches/scoped-prompt-gc.py" --directory "$WORK" >/dev/null \
+  && python3 "$REPO/container/patches/scoped-prompt-gc.py" --directory "$WORK" --check >/dev/null; then
   echo "ok   scoped-prompt-gc.py applies to upstream $TAG and verifies"
 else
   echo "FAIL scoped-prompt-gc.py does not accept upstream $TAG: review the new session module and update its pins"
@@ -56,9 +65,9 @@ anchor() {
   fi
 }
 anchor hermes_cli/web_routers/mcp.py 'iss: Optional[str] = None' "the dashboard OAuth callback still takes the RFC 9207 iss"
-anchor tools/mcp_oauth.py '_authorization_code_result(*await dashboard_flow.wait_for_callback())' "the MCP OAuth flow still hands iss to the SDK"
-anchor tools/approval.py 'def _presence(' "the approval gate still routes through _presence"
-anchor tools/approval.py '_NOTIFIER_BLIND_APPROVAL_PLATFORMS' "unattended platforms still get the deny path"
+anchor tools/mcp/oauth.py '_authorization_code_result(*await dashboard_flow.wait_for_callback())' "the MCP OAuth flow still hands iss to the SDK"
+anchor approval/gate.py 'def _presence(' "the approval gate still routes through _presence"
+anchor approval/gate.py '_NOTIFIER_BLIND_APPROVAL_PLATFORMS' "unattended platforms still get the deny path"
 anchor hermes_cli/web_server.py 'def _require_token(request: Request) -> None:' "the Paseo adapter's auth guard (web_server._require_token) is still there"
 anchor hermes_cli/plugins_cmd.py '_get_disabled_set = ' "the Paseo adapter's plugin enable/disable sets are still there"
 anchor docker/hermes-exec-shim.sh 'REAL=/opt/hermes/.venv/bin/hermes' "the privilege-drop shim still execs the venv entry point the Paseo wrapper replaces"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/image-test.sh: boot a built agent image in throwaway containers and check what the image and
-# its provisioning promise. Local only (CI does not build the image): it needs podman, ~4 GB of RAM
+# its provisioning promise. Runs in image-ci or on a capacity-approved build host; needs ~4 GB RAM
 # and a few minutes. It publishes no host port and touches no installed unit, volume or secret.
 #
 #   tests/image-test.sh [IMAGE]      default: localhost/woow-hermes-agent:<HERMES_IMAGE_TAG>
@@ -49,7 +49,7 @@ check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/hermes-image-test.XXXXXX")
 chmod 700 "$T"
 cleanup() {
-  podman rm -f -t 10 "$PFX-race" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" >/dev/null 2>&1 || true
+  podman rm -f -t 10 "$PFX-race" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" "$PFX-gc" "$PFX-approval" >/dev/null 2>&1 || true
   podman volume rm -f "$PFX-data-race" "$PFX-data" "$PFX-data-uid1000" "$PFX-data-paseo" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
@@ -170,9 +170,11 @@ podman rm -f -t 30 "$C" >/dev/null
 # ---- B5 ------------------------------------------------------------------------------------------
 check "B5 the unattended approval gate refuses cron/API/webhook commands" \
   podman run --rm --name "$PFX-approval" -v "$REPO/tests:/t:ro" --entrypoint /opt/hermes/.venv/bin/python "$IMAGE" /t/test-approval-gate.py
-id=$(podman image inspect --format '{{.Id}}' "$IMAGE")
-check "B5 the scoped prompt GC holds against the image's real SessionDB" \
-  bash -c "python3 '$REPO/tests/run-scoped-prompt-gc-image.py' --image 'sha256:$id' | grep -q '\"expected_result\": true'"
+check "B5 scoped prompt GC holds against the image's actual persistence repositories" \
+  podman run --rm --name "$PFX-gc" --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user 1000:1000 --tmpfs /tmp:rw,size=128m,mode=1777 \
+    -e PYTHONDONTWRITEBYTECODE=1 -v "$REPO/tests:/t:ro" \
+    --entrypoint /opt/hermes/.venv/bin/python "$IMAGE" /t/test-current-persistence.py
 
 # ---- B6 ------------------------------------------------------------------------------------------
 podman volume create "$PFX-data-uid1000" >/dev/null

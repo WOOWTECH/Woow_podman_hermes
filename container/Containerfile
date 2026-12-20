@@ -1,8 +1,8 @@
 # Woow Hermes Agent image - replaces deploy.sh's in-container mutations with build steps.
 #
 #   podman build --format=docker --target slim \
-#     --build-arg WOOW_IMAGE_VERSION=v0.22.5-woow4 \
-#     -t localhost/woow-hermes-agent:v0.22.5-woow4 -f container/Containerfile container/
+#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow1 \
+#     -t localhost/woow-hermes-agent:v0.23.6-woow1 -f container/Containerfile container/
 #
 # Targets
 #   slim (default)  upstream image + exactly what deploy.sh did to the running container. Parity with
@@ -18,7 +18,7 @@
 # minus what only exists there (nginx/ingress, the Supervisor token boundary). The patches and the
 # Paseo host adapter it shares with that add-on are listed with their source hashes in
 # patches/PROVENANCE and vendor/paseo/PROVENANCE.json.
-ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
+ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
 
 FROM ${HERMES_BASE} AS slim
 USER root
@@ -29,7 +29,8 @@ ARG OFFICECLI_SHA256=00028af3db48678fc9ff6c8f9e70fa4c150dcee2b43ed85254afc8f4a48
 ARG SUPERPOWERS_REF=b36e0829c6d0140e93cfef2ca599b1b07d4a7797
 
 # deploy.sh step 6 (tmux) and step 3 (CLI on PATH, remove unused binaries and skill packs)
-RUN apt-get update \
+RUN test "$(uname -m)" = x86_64 \
+ && apt-get update \
  && apt-get install -y --no-install-recommends tmux \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /opt/hermes/.venv/bin/hermes /usr/local/bin/hermes \
@@ -74,11 +75,13 @@ RUN export HERMES_HOME=/opt/woow/browser-home \
 #   upstream-contract.py  exercises the native login/OAuth state+issuer and approval contracts
 #   scoped-prompt-gc.py   deleting a session reclaims only the prompts that session referenced
 COPY patches/ /tmp/woow-patches/
-RUN python3 /tmp/woow-patches/upstream-contract.py \
+COPY upstream.json /opt/woow/upstream.json
+RUN python3 /tmp/woow-patches/upstream-version.py \
+ && python3 /tmp/woow-patches/upstream-contract.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py --check \
  && rm -rf /opt/hermes/__pycache__ \
- && find /opt/hermes/hermes_cli /opt/hermes/tools -type d -name __pycache__ -prune -exec rm -rf {} + \
+ && find /opt/hermes/hermes_cli /opt/hermes/tools /opt/hermes/persistence /opt/hermes/approval -type d -name __pycache__ -prune -exec rm -rf {} + \
  && rm -rf /tmp/woow-patches
 
 # deploy.sh step 7: superpowers skills, pinned. Seeded into /opt/data/skills on first boot by cont-init.

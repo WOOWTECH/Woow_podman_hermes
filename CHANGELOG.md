@@ -4,6 +4,19 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [Unreleased] — Hermes 0.23.6 candidate
+
+- Propose package `v0.23.6-quadlet` and image `v0.23.6-woow1`, using the
+  digest-pinned official core at `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
+- Update fail-closed GC and OAuth/approval contracts for upstream's moved
+  persistence and MCP modules. Verify install-stamp and runtime provenance.
+- Add native CI image builds, current persistence negative controls and a
+  cold-backup upgrade/recovery rehearsal preserving profiles, history,
+  plugin installation identity and dashboard sessions.
+- Document native upgrade, schema rollback and separate notification/device
+  acceptance in [the migration guide](docs/upgrade-0.23.6.md). Public optional
+  plugins remain operator-installed and retain their reviewed provenance.
+
 ## [0.23.4-quadlet] - 2026-12-14
 
 ### Added

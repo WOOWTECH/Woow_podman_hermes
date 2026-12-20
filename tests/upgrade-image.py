@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""CI-only cold-backup/recreate/recovery rehearsal on task-owned Podman resources."""
+import argparse
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+import time
+import uuid
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--old", required=True)
+parser.add_argument("--new", required=True)
+args = parser.parse_args()
+prefix = "hermes-upgrade-" + uuid.uuid4().hex[:12]
+volumes = [prefix + "-data", prefix + "-restore"]
+containers = [prefix + "-old", prefix + "-new", prefix + "-restored"]
+receipt = {"prefix": prefix, "old": args.old, "new": args.new,
+           "containers": containers, "volumes": volumes, "passed": False, "cleaned": False}
+
+
+def run(*command, **kwargs):
+    result = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    if result.returncode:
+        # Runtime output can include credentials; expose only the executable and status.
+        raise RuntimeError(f"{command[0]} failed with status {result.returncode}")
+    return result.stdout.strip()
+
+
+def execute(container, source):
+    return run("podman", "exec", "-i", "--user", "hermes", "--env", "HOME=/opt/data",
+               container, "/opt/hermes/.venv/bin/python", "-", input=source, timeout=90)
+
+
+def boot(container, image, volume, envfile):
+    run("podman", "run", "-d", "--name", container, "--env-file", str(envfile),
+        "--memory=4g", "--shm-size=1g", "-v", volume + ":/opt/data", image, "gateway", "run", timeout=90)
+    for _ in range(100):
+        health = subprocess.run(["podman", "exec", container, "curl", "-fsS", "-o", "/dev/null",
+                                 "http://127.0.0.1:8642/health"], capture_output=True, timeout=10)
+        login = subprocess.run(["podman", "exec", container, "curl", "-fsS", "-o", "/dev/null",
+                                "http://127.0.0.1:9119/login"], capture_output=True, timeout=10)
+        if health.returncode == login.returncode == 0:
+            return
+        time.sleep(3)
+    raise RuntimeError("candidate did not become healthy")
+
+
+login = '''import json,os,urllib.request as u
+from pathlib import Path
+r=u.Request("http://127.0.0.1:9119/auth/password-login",data=json.dumps({"provider":"basic","username":"admin","password":os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"],"next":"/"}).encode(),headers={"Content-Type":"application/json"})
+cookies=u.urlopen(r).headers.get_all("Set-Cookie")
+Path("/opt/data/acceptance-cookie").write_text("; ".join(x.split(";")[0] for x in cookies))
+'''
+seed = '''import hashlib,inspect,json,os,yaml
+from pathlib import Path
+from hermes_state import SessionDB
+from hermes_cli.profiles import create_profile
+home=Path("/opt/data")
+with SessionDB(home/"state.db") as db:
+    db.create_session("upgrade-history",source="cli")
+    db.append_message("upgrade-history","user","preserved synthetic history")
+options={key:True for key in ("no_alias","no_skills") if key in inspect.signature(create_profile).parameters}
+profile=create_profile("acceptance",**options)
+with SessionDB(profile/"state.db") as db:
+    db.create_session("profile-history",source="cli")
+    db.append_message("profile-history","user","preserved profile history")
+for root in (home,profile):
+    config=root/"config.yaml"
+    value=yaml.safe_load(config.read_text()) or {}
+    value.setdefault("approvals",{})["mode"]="manual"
+    value.setdefault("web",{})["search_backend"]="ddgs"
+    config.write_text(yaml.safe_dump(value,sort_keys=False))
+    with (root/".env").open("a") as stream:
+        stream.write("\\nLITELLM_API_KEY=acceptance-dummy-provider\\n")
+    files={"plugin-data/hermes-paseo/onboarding.json": {"paused": True},
+           "plugin-data/hermes-paseo/runtime-home/daemon.json": {"syntheticInstallationId":"acceptance-identity"},
+           "plugins/acceptance/.omnigent-installation.json": {"id":"synthetic-installation"}}
+    for name,value in files.items():
+        p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(value));p.chmod(0o600)
+files=[home/".env",home/"acceptance-cookie",profile/".env"]
+files += [p for root in (home,profile) for folder in (root/"plugin-data",root/"plugins") for p in folder.rglob("*") if p.is_file()]
+snapshot={str(p.relative_to(home)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+(home/"acceptance-snapshot.json").write_text(json.dumps(snapshot))
+(home/"acceptance-profile-path").write_text(str(profile))
+'''
+verify = '''import hashlib,json,urllib.request as u,yaml
+from pathlib import Path
+from hermes_state import SessionDB
+home=Path("/opt/data")
+snapshot=json.loads((home/"acceptance-snapshot.json").read_text())
+for name,digest in snapshot.items():
+    assert hashlib.sha256((home/name).read_bytes()).hexdigest()==digest,"preservation failed: "+name
+for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
+                      (Path((home/"acceptance-profile-path").read_text()),"profile-history","preserved profile history")):
+    config=yaml.safe_load((root/"config.yaml").read_text())
+    assert config["approvals"]["mode"]=="manual"
+    assert config["web"]["search_backend"]=="ddgs"
+    with SessionDB(root/"state.db") as db:
+        assert db.get_session(sid) is not None
+        assert any(m.get("content")==text for m in db.get_messages(sid))
+r=u.Request("http://127.0.0.1:9119/api/config",headers={"Cookie":(home/"acceptance-cookie").read_text()})
+assert u.urlopen(r).status==200,"dashboard session identity changed"
+print("profile/history/config/plugin identity/dashboard session preserved")
+'''
+
+try:
+    with tempfile.TemporaryDirectory(prefix=prefix) as temporary:
+        envfile = Path(temporary) / "env"
+        env = {"HERMES_DASHBOARD_BASIC_AUTH_USERNAME": "admin", "HERMES_UID": "1000", "HERMES_GID": "1000",
+               "HERMES_DASHBOARD_PUBLIC_URL": "http://localhost:19119", "HERMES_BASE_URL": "http://localhost:19119",
+               "GATEWAY_ALLOW_ALL_USERS": "true"}
+        for key in ("API_SERVER_KEY", "WEBHOOK_SECRET", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD",
+                    "HERMES_DASHBOARD_BASIC_AUTH_SECRET"):
+            env[key] = secrets.token_hex(24)
+        envfile.touch(mode=0o600)
+        envfile.write_text("".join(key + "=" + value + "\n" for key, value in env.items()))
+        for volume in volumes:
+            run("podman", "volume", "create", volume)
+        boot(containers[0], args.old, volumes[0], envfile)
+        execute(containers[0], login)
+        execute(containers[0], seed)
+        run("podman", "stop", "--time", "30", containers[0], timeout=60)
+        archive = Path(temporary) / "cold-backup.tar"
+        run("podman", "volume", "export", "--output", str(archive), volumes[0], timeout=180)
+        boot(containers[1], args.new, volumes[0], envfile)
+        execute(containers[1], verify)
+        run("podman", "stop", "--time", "30", containers[1], timeout=60)
+        run("podman", "volume", "import", volumes[1], str(archive), timeout=180)
+        boot(containers[2], args.old, volumes[1], envfile)
+        execute(containers[2], verify)
+        receipt["passed"] = True
+finally:
+    for name in containers:
+        subprocess.run(["podman", "rm", "-f", "--time", "10", name], capture_output=True, timeout=45)
+    for name in volumes:
+        subprocess.run(["podman", "volume", "rm", name], capture_output=True, timeout=30)
+    receipt["cleaned"] = all(subprocess.run(["podman", kind, "exists", name], capture_output=True).returncode == 1
+                             for kind, names in (("container", containers), ("volume", volumes)) for name in names)
+    print(json.dumps(receipt, sort_keys=True))
+    if not receipt["cleaned"]:
+        raise RuntimeError("task-owned test resources remain")

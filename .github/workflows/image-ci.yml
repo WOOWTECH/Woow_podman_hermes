@@ -1,0 +1,67 @@
+name: image-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  candidate-and-upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install native container test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+          podman info --format '{{.Host.Arch}}'
+
+      - name: Build exact previous release for the upgrade rehearsal
+        run: |
+          mkdir -p "$RUNNER_TEMP/hermes-previous"
+          git archive f42e053be5ea94f863c87c7efc0115701a5c4be7 container | tar -x -C "$RUNNER_TEMP/hermes-previous"
+          podman build --format=docker --target slim \
+            --build-arg WOOW_IMAGE_VERSION=v0.22.5-woow4 \
+            -t localhost/woow-hermes-agent:v0.22.5-woow4 \
+            -f "$RUNNER_TEMP/hermes-previous/container/Containerfile" "$RUNNER_TEMP/hermes-previous/container"
+
+      - name: Build candidate through the native launcher
+        run: scripts/build-image.sh --target slim
+
+      - name: Candidate boot, provisioning, auth and host adapter contracts
+        env:
+          IMAGE_TEST_PREFIX: hermes-ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: tests/image-test.sh
+
+      - name: Upstream provenance matches the exact core release
+        run: |
+          podman run --rm --network none -v "$PWD:/repo:ro" \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow1 \
+            /repo/container/patches/upstream-version.py
+
+      - name: Unpatched official persistence negative control
+        run: |
+          base=$(python3 -c 'import json; print(json.load(open("container/upstream.json"))["image"])')
+          if podman run --rm --network none --read-only --cap-drop ALL --user 1000:1000 \
+            --tmpfs /tmp:rw,size=128m,mode=1777 -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$PWD/tests:/t:ro" --entrypoint /opt/hermes/.venv/bin/python "$base" \
+            /t/test-current-persistence.py >"$RUNNER_TEMP/persistence-negative.log" 2>&1; then
+            echo 'FAIL: unpatched official source passed the scoped-GC regressions'; exit 1
+          fi
+          grep -q '^FAIL: test_single_and_batch_reclaim_only_owned_prompts' "$RUNNER_TEMP/persistence-negative.log"
+          if grep -q '^ERROR:' "$RUNNER_TEMP/persistence-negative.log"; then
+            echo 'FAIL: negative control had runtime errors'; exit 1
+          fi
+
+      - name: Existing profile, history, plugin identity and dashboard session survive upgrade and restored rollback
+        run: |
+          python3 tests/upgrade-image.py --old localhost/woow-hermes-agent:v0.22.5-woow4 \
+            --new localhost/woow-hermes-agent:v0.23.6-woow1

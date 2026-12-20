@@ -35,7 +35,9 @@ jobs:
         run: tests/provisioning-test.sh
 
       - name: Build, unit and provisioning contract (no image)
-        run: python3 tests/test-config-contract.py
+        run: |
+          python3 tests/test-config-contract.py
+          python3 tests/test-upstream-lock.py
 
       - name: Paseo host adapter pins and packaging, origin validation (boot hook and install.sh agree)
         env:
@@ -52,8 +54,8 @@ jobs:
       - name: upgrade.sh passes --no-llm/--set/--rebuild on; provider-key check; no false "lacks keys" warning
         run: tests/install-flags.sh
 
-      # The image lanes (tests/image-test.sh, tests/run-scoped-prompt-gc-image.py) need the built
-      # image and stay local; these two run the same patch against upstream excerpts.
+      # image-ci builds and boots both releases. These legacy excerpts retain the
+      # historical SQLite regressions alongside the current persistence image lane.
       - name: Scoped prompt GC, patch contract and SQLite regressions on upstream excerpts
         env:
           PYTHONDONTWRITEBYTECODE: "1"

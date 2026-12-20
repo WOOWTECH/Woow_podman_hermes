@@ -29,7 +29,7 @@ in-image provisioning scripts: at boot (`cont-init.d/020-woow-provision`, `cont-
 and after the gateway is healthy (`hermes-provision.service` → `/usr/local/bin/woow-provision`).
 
 The image and its provisioning follow the
-[Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on) (Hermes v0.22.5): the same
+[Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on) (Hermes core 0.23.6 candidate): the same
 upstream base, patches, defaults and Paseo host adapter, without what only exists there (Ingress, the
 Supervisor token boundary). `container/patches/PROVENANCE` lists what was taken from it, with hashes.
 
@@ -403,12 +403,12 @@ is fed from was tested).
 scripts/build-image.sh                 # build the tag if it is missing
 scripts/build-image.sh --force         # rebuild; the previous image is kept as <tag>-prev
 tests/patch-anchors.sh                 # check the patches and contracts against the pinned upstream tag
-tests/image-test.sh                    # boot the built image in throwaway containers (local, ~5 min)
+tests/image-test.sh                    # boot the image in throwaway containers on a build host or CI
 ```
 
 Upgrading the upstream base means bumping `HERMES_BASE` **and** `HERMES_IMAGE_TAG` in
 `scripts/common.sh` and the `Image=` line in `quadlet/hermes-agent.container`; CI checks that the three
-agree. The tag is `<upstream tag>-woow<N>`. The base is pinned at `v0.22.5` by digest. It forwards the
+agree. The tag is `<upstream tag>-woow<N>`. The candidate base is pinned at `v0.23.6` by digest. It forwards the
 RFC 9207 `iss` through its own dashboard OAuth flow, so the old `iss-callback.py` / `iss-permissive.py`
 patches are gone and the MCP SDK's issuer check is no longer relaxed: an OAuth server that returns a
 different issuer has to fix its metadata, and the integration has to be reconnected after that.
@@ -417,7 +417,7 @@ different issuer has to fix its metadata, and the integration has to be reconnec
 volume owned by uid 1000 as the compose stack left it, and with an HTTPS public URL — and checks s6,
 the dashboard, provisioning, the `.env` merge, that a login survives a restart, the approval gate, the
 scoped prompt GC, and the Paseo adapter (privilege drop, origins, loopback and tunnel logins, the
-`INVALID_DASHBOARD_ORIGIN` answer). CI cannot build the image, so run it before a release. Set
+`INVALID_DASHBOARD_ORIGIN` answer). The `image-ci` workflow builds and boots the previous and candidate images, then rehearses a cold-backup upgrade and recovery. See [the 0.23.6 upgrade guide](docs/upgrade-0.23.6.md) for acceptance gates and notification limits. Set
 `IMAGE_TEST_PREFIX` so its container and volume names cannot collide with anything else on the host.
 
 ## Verify

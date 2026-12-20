@@ -3,7 +3,8 @@
 
 Applied in the addon build, not to a running store. Exact input/output hashes
 fail closed on drift, partial application and tampering. The split source pin
-is the current v0.22.5 image target; older excerpts are regression fixtures.
+and persistence-store pins cover the reviewed image targets; older excerpts
+remain regression fixtures.
 """
 import argparse
 import ast
@@ -12,6 +13,10 @@ import stat
 from pathlib import Path
 
 SPECS = {
+    "persistence/sqlite/conversation/_store/sessions.py": (
+        "aadcabfa76108df3f9917df11e2e6a28e2cbb257a21afd6e76f5b05dbe6f7a8a",
+        "e1452fe7c324771fdd56ee6d2988b7e991886804a9641e938c0b7910937edecf",
+    ),
     "hermes_state.py": (
         "696fd2d37d66a599228f5b1be5d5b76423b744149c83a2fbd59bf3f45a5f3891",
         "8a17f82d934ddc454c1e8251a3bd862b2ffa11f21bf916f57da803ae43932d48",
@@ -25,6 +30,8 @@ SPECS = {
 
 def rewrite_methods(source):
     """Transform only the two deletion methods; also used on test excerpts."""
+    if "def delete_session(\n    holder: StoreHolder" in source:
+        return rewrite_store(source)
     lines = source.splitlines(keepends=True)
     edits = []
     for node in ast.walk(ast.parse(source)):
@@ -77,6 +84,46 @@ def rewrite_methods(source):
     return result
 
 
+def rewrite_store(source):
+    """v0.23.6 store functions: retain upstream guards, retirement and transactions."""
+    lines = source.splitlines(keepends=True)
+    edits = []
+    for node in ast.parse(source).body:
+        if not isinstance(node, ast.FunctionDef) or node.name not in ("delete_session", "delete_sessions"):
+            continue
+        body = "".join(lines[node.lineno - 1:node.end_lineno])
+        roots = "scope" if node.name == "delete_session" else "expanded"
+        anchor = f"        retire_sessions(conn, {roots}, media_root=media_root)"
+        old = "        _delete_unreferenced_system_prompts(conn)"
+        if body.count(anchor) != 1 or body.count(old) != 1:
+            raise ValueError("persistence deletion anchors changed")
+        capture = f'''        gc_roots = {roots}
+        gc_ids = [*gc_roots, *_collect_delegate_child_ids(conn, gc_roots)]
+        gc_hashes = {{
+            prompt_hash for target in gc_ids
+            for row in conn.execute(
+                "SELECT system_prompt_hash, tool_names FROM sessions WHERE id = ?", (target,)
+            ) for prompt_hash in row if prompt_hash is not None
+        }}
+'''
+        reclaim = '''        for prompt_hash in gc_hashes:
+            conn.execute(
+                "DELETE FROM system_prompts WHERE hash = ? AND NOT EXISTS ("
+                "SELECT 1 FROM sessions WHERE sessions.system_prompt_hash = system_prompts.hash) AND NOT EXISTS ("
+                "SELECT 1 FROM sessions WHERE sessions.tool_names = system_prompts.hash)",
+                (prompt_hash,),
+            )'''
+        edits.append((node.lineno - 1, node.end_lineno,
+                      body.replace(anchor, capture + anchor, 1).replace(old, reclaim, 1)))
+    if len(edits) != 2:
+        raise ValueError("expected both persistence deletion functions")
+    for start, end, body in sorted(edits, reverse=True):
+        lines[start:end] = [body]
+    result = "".join(lines)
+    compile(result, "<scoped-prompt-gc-store>", "exec")
+    return result
+
+
 def patched_source(name, source):
     original_hash, patched_hash = SPECS[name]
     digest = hashlib.sha256(source.encode()).hexdigest()
@@ -93,18 +140,28 @@ def patched_source(name, source):
 def patch_directory(directory, check=False):
     # Newer upstream moves these methods to the mixin; do not also patch its
     # facade. lexists semantics ensure a dangling link is rejected, not ignored.
+    store = directory / "persistence"
     split = directory / "hermes_state_sessions.py"
-    path = split if split.exists() or split.is_symlink() else directory / "hermes_state.py"
+    if store.exists() or store.is_symlink():
+        path = directory / "persistence/sqlite/conversation/_store/sessions.py"
+    else:
+        path = split if split.exists() or split.is_symlink() else directory / "hermes_state.py"
+    for parent in path.parents:
+        if parent == directory:
+            break
+        if parent.is_symlink():
+            raise ValueError("symlink in session source path")
     if not stat.S_ISREG(path.lstat().st_mode):
         raise ValueError("expected regular session source file")
     source = path.read_bytes().decode("utf-8")
-    result = patched_source(path.name, source)
+    name = path.relative_to(directory).as_posix()
+    result = patched_source(name, source)
     if check:
         if result != source:
             raise ValueError("scoped prompt GC patch missing")
     elif result != source:
         path.write_bytes(result.encode("utf-8"))
-    return path.name
+    return name
 
 
 def main():

@@ -23,7 +23,7 @@ webhook 接收器）以 rootless Podman
 所有動到資料卷的步驟則由映像內的佈建腳本負責：開機時（`cont-init.d/020-woow-provision`、
 `cont-init.d/03-woow-dotenv`），以及 gateway 健康後（`hermes-provision.service` → `/usr/local/bin/woow-provision`）。
 
-映像與佈建對齊 [Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on)（Hermes v0.22.5）：
+映像與佈建對齊 [Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on)（Hermes core 0.23.6 候選版）：
 相同的上游基底、修補、預設值與 Paseo 主機介面，只少了 HA 才有的部分（Ingress、Supervisor token 邊界）。
 取自該 add-on 的檔案與雜湊列在 `container/patches/PROVENANCE`。
 
@@ -362,7 +362,7 @@ tests/image-test.sh                    # 以拋棄式容器啟動建好的映像
 
 升級上游基底時，必須同時更新 `scripts/common.sh` 的 `HERMES_BASE` 與 `HERMES_IMAGE_TAG`，以及
 `quadlet/hermes-agent.container` 的 `Image=`；CI 會檢查三者一致。tag 格式為 `<上游 tag>-woow<N>`。基底以
-digest 釘在 `v0.22.5`，它已在自己的 dashboard OAuth 流程中轉送 RFC 9207 `iss`，因此舊的 `iss-callback.py`／
+digest 釘在 `v0.23.6`，它已在自己的 dashboard OAuth 流程中轉送 RFC 9207 `iss`，因此舊的 `iss-callback.py`／
 `iss-permissive.py` 修補已移除，MCP SDK 的 issuer 檢查也不再放寬：回傳不同 issuer 的 OAuth 伺服器必須修正其
 metadata，之後重新連接該整合。
 
@@ -622,3 +622,5 @@ docs/migration-rehearsal-toypark1234.md   遷移端對端預演的實際輸出
 | `unable to find network with name or ID hermes` | 網路在 systemd 之外被刪除（`podman system reset`、`podman network rm`），但 `hermes-network.service` 仍是 active。再執行一次 `scripts/install.sh`：它會重啟該單元與容器。以同樣方式消失的 volume 會以**空的**重建並發出警告，請用 `scripts/restore.sh` 還原。 |
 | Paseo 顯示 `INVALID_DASHBOARD_ORIGIN` 或 `ORIGIN_DENIED` | 見 [Paseo](#paseo)：公開網址必須是瀏覽器網址列的精確 Origin。 |
 | 容器開機時停止並顯示 `Invalid HERMES_PASEO_EXTRA_ORIGIN` | 修正 `hermes.env` 的值（scheme://host[:port]，不含路徑），再執行會先驗證它的 `scripts/install.sh`。 |
+
+Hermes 0.23.6 候選版的原生升級、冷備份還原演練、資料與配對身分保存，以及通知伺服器／手機分開驗收，請見[升級指南](docs/upgrade-0.23.6.md)。`image-ci` 會建置舊版與候選映像並測試；此來源變更不發布映像，也不升級正式服務。
