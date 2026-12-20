@@ -79,7 +79,9 @@ for root in (home,profile):
     value.setdefault("web",{})["search_backend"]="ddgs"
     value.setdefault("plugins",{})["disabled"]=["disk-cleanup","hermes-paseo","hermes-mobile-app-connector"]
     value["plugins"]["enabled"]=["security-guidance"]
-    value["_default_plugins_installed"]=["hermes-mobile-app-connector"]
+    recorded=value.setdefault("_default_plugins_installed",[])
+    if "hermes-mobile-app-connector" not in recorded:
+        recorded.append("hermes-mobile-app-connector")
     config.write_text(yaml.safe_dump(value,sort_keys=False))
     with (root/".env").open("a") as stream:
         stream.write("\\nLITELLM_API_KEY=acceptance-dummy-provider\\n")
@@ -112,7 +114,7 @@ for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
     assert config["web"]["search_backend"]=="ddgs"
     assert config["plugins"]["disabled"]==["disk-cleanup","hermes-paseo","hermes-mobile-app-connector"]
     assert config["plugins"]["enabled"]==["security-guidance"]
-    assert config["_default_plugins_installed"]==["hermes-mobile-app-connector"]
+    assert "hermes-mobile-app-connector" in config["_default_plugins_installed"]
     assert not (root/"plugins/hermes-mobile-app-connector").exists(),"removed Mobile connector was reinstalled"
     with SessionDB(root/"state.db") as db:
         assert db.get_session(sid) is not None
