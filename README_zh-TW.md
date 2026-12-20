@@ -357,7 +357,7 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
 scripts/build-image.sh                 # tag 不存在時才建置
 scripts/build-image.sh --force         # 重新建置；舊映像保留為 <tag>-prev
 tests/patch-anchors.sh                 # 對照釘版的上游 tag 檢查修補與上游契約
-tests/image-test.sh                    # 以拋棄式容器啟動建好的映像（本機，約 5 分鐘）
+tests/image-test.sh                    # 在核定建置主機或 CI 以拋棄式容器測試映像
 ```
 
 升級上游基底時，必須同時更新 `scripts/common.sh` 的 `HERMES_BASE` 與 `HERMES_IMAGE_TAG`，以及
@@ -368,8 +368,7 @@ metadata，之後重新連接該整合。
 
 `tests/image-test.sh [IMAGE]` 不發布任何埠，分別以全新 volume、像 compose 堆疊留下的 uid 1000 volume，以及
 HTTPS 公開網址啟動映像，檢查 s6、dashboard、佈建、`.env` 合併、登入在重啟後仍有效、approval gate、scoped prompt
-GC，以及 Paseo 主機介面（權限降級、Origin、loopback 與 tunnel 登入、`INVALID_DASHBOARD_ORIGIN`）。CI 無法建置
-映像，請在發佈前於本機執行。請設定 `IMAGE_TEST_PREFIX`，讓它的容器與 volume 名稱不會和主機上其他東西衝突。
+GC，以及 Paseo 主機介面（權限降級、Origin、loopback 與 tunnel 登入、`INVALID_DASHBOARD_ORIGIN`）。`image-ci` 會建置舊版和候選映像，執行原資料升級及冷備份回復演練。請設定 `IMAGE_TEST_PREFIX`，讓它的容器與 volume 名稱不會和主機上其他東西衝突。
 
 ## 驗證
 

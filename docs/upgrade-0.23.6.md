@@ -13,7 +13,10 @@ Its linux/amd64 manifest is
 `container/upstream.json` records source commit
 `a6d60eda2aa6d0bf59189a79647ca8e35600a141` and reviewed source hashes.
 The base has no OCI labels: build/runtime checks independently compare its
-install stamp, `/etc/hermes/image-provenance.json`, and `version_info`.
+install stamp, `/etc/hermes/image-provenance.json`, and `version_info`. The
+project/marker version is upstream's `0.0.0` placeholder; the install stamp
+and runtime version authoritatively report `0.23.6`. The source revision
+label and CI receipt separately identify the Podman overlay.
 The retired agent-browser package is replaced by upstream's baked Chromium and native browser_exec. Fresh provisioning no longer writes the retired browser.backend=off selector; existing user config is preserved. OfficeCLI remains x64; this candidate accepts linux/amd64 only.
 
 ## Candidate gates

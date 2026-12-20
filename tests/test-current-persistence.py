@@ -28,7 +28,6 @@ class PersistenceTests(unittest.TestCase):
         self.store = self.context.__enter__()
         self.addCleanup(self.context.__exit__, None, None, None)
         self.path = self.home / "state.db"
-        self.orphan = self.prompt("unrelated-orphan")
         self.add("unrelated", "surviving-prompt")
 
     def sql(self, query, values=()):
@@ -43,6 +42,9 @@ class PersistenceTests(unittest.TestCase):
 
     def add(self, sid, prompt=None, **kwargs):
         self.store.sessions.create(NewSession(session_id=sid, source="cli", system_prompt=prompt, **kwargs))
+        # Creation has its own maintenance GC. Seed the unrelated orphan after
+        # arranging each row so this suite isolates the deletion operation.
+        self.orphan = self.prompt("unrelated-orphan")
         row = self.sql("SELECT system_prompt_hash FROM sessions WHERE id=?", (sid,))
         return row[0][0]
 
