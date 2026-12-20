@@ -142,12 +142,14 @@ ENV HERMES_DASHBOARD=1 \
     S6_KILL_GRACETIME=25000
 
 ARG WOOW_IMAGE_VERSION=dev
+ARG WOOW_SOURCE_REVISION=unknown
 ENV WOOW_IMAGE_VERSION=${WOOW_IMAGE_VERSION}
 # Declared before FROM, so it has to be declared again to be used in the label.
 ARG HERMES_BASE
 LABEL org.opencontainers.image.title="Woow Hermes Agent" \
       org.opencontainers.image.source="https://github.com/WOOWTECH/Woow_podman_hermes" \
       org.opencontainers.image.version="${WOOW_IMAGE_VERSION}" \
+      org.opencontainers.image.revision="${WOOW_SOURCE_REVISION}" \
       io.woowtech.hermes.base="${HERMES_BASE}"
 
 # Build-time proof of every deploy.sh step that moved into the image, and of the v0.22.5 contracts

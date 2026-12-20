@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -46,6 +47,27 @@ jobs:
           podman run --rm --network none -v "$PWD:/repo:ro" \
             --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow1 \
             /repo/container/patches/upstream-version.py
+
+      - name: Record built image identity without runtime credentials
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          lock = json.loads(pathlib.Path('container/upstream.json').read_text())
+          image = json.loads(subprocess.check_output(['podman', 'image', 'inspect',
+              'localhost/woow-hermes-agent:' + lock['image_version']], text=True))[0]
+          head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          assert image['Labels']['org.opencontainers.image.revision'] == head
+          receipt = {'source_sha': head, 'core': lock['tag'], 'upstream_commit': lock['commit'],
+              'base': lock['image'], 'image_version': lock['image_version'], 'image_id': image['Id'],
+              'run_id': os.environ['GITHUB_RUN_ID'], 'published': False}
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'podman-image-receipt.json').write_text(json.dumps(receipt, indent=2))
+          print(json.dumps(receipt, sort_keys=True))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: podman-image-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/podman-image-receipt.json
 
       - name: Unpatched official persistence negative control
         run: |
