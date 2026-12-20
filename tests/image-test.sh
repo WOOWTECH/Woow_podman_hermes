@@ -49,7 +49,7 @@ check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/hermes-image-test.XXXXXX")
 chmod 700 "$T"
 cleanup() {
-  podman rm -f -t 10 "$PFX-race" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" "$PFX-gc" "$PFX-approval" >/dev/null 2>&1 || true
+  podman rm -f -t 10 "$PFX-race" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" "$PFX-gc" "$PFX-approval" "$PFX-mobile" >/dev/null 2>&1 || true
   podman volume rm -f "$PFX-data-race" "$PFX-data" "$PFX-data-uid1000" "$PFX-data-paseo" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
@@ -175,6 +175,11 @@ check "B5 scoped prompt GC holds against the image's actual persistence reposito
     --security-opt no-new-privileges --user 1000:1000 --tmpfs /tmp:rw,size=128m,mode=1777 \
     -e PYTHONDONTWRITEBYTECODE=1 -v "$REPO/tests:/t:ro" \
     --entrypoint /opt/hermes/.venv/bin/python "$IMAGE" /t/test-current-persistence.py
+check "B5 official Mobile defaults respect catalog tier, lazy-install policy and prior user choices" \
+  podman run --rm --name "$PFX-mobile" --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user 1000:1000 --tmpfs /tmp:rw,size=128m,mode=1777 \
+    -e PYTHONDONTWRITEBYTECODE=1 -v "$REPO/tests:/t:ro" \
+    --entrypoint /opt/hermes/.venv/bin/python "$IMAGE" /t/test-mobile-defaults.py
 
 # ---- B6 ------------------------------------------------------------------------------------------
 podman volume create "$PFX-data-uid1000" >/dev/null
@@ -229,6 +234,8 @@ login() {
     http://127.0.0.1:9119/auth/password-login' sh "$@" >/dev/null 2>&1
 }
 CAP=/api/hermes-paseo-host/capabilities
+check "M1 the existing dashboard authenticates official Mobile plugin routes before dispatch" \
+  test "$(req GET /api/plugins/hermes-mobile-app-connector/ | cut -d' ' -f1)" = 401
 check "P2 the adapter route refuses an anonymous caller (401)" test "$(req GET $CAP -H "Origin: $PUB" | cut -d' ' -f1)" = 401
 check "P4 the loopback login works with an HTTPS public URL" login
 check "P4 the loopback session reaches the API" test "$(req GET /api/config -b /tmp/p-cookie | cut -d' ' -f1)" = 200

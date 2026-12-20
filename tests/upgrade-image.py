@@ -55,7 +55,11 @@ r=u.Request("http://127.0.0.1:9119/auth/password-login",data=json.dumps({"provid
 cookies=u.urlopen(r).headers.get_all("Set-Cookie")
 Path("/opt/data/acceptance-cookie").write_text("; ".join(x.split(";")[0] for x in cookies))
 '''
-seed = '''import hashlib,inspect,json,os,yaml
+seed = '''import hashlib,inspect,json,os
+try:
+    import hermes_yaml as yaml
+except ImportError:
+    import yaml
 from pathlib import Path
 from hermes_state import SessionDB
 from hermes_cli.profiles import create_profile
@@ -87,7 +91,11 @@ snapshot={str(p.relative_to(home)):hashlib.sha256(p.read_bytes()).hexdigest() fo
 (home/"acceptance-snapshot.json").write_text(json.dumps(snapshot))
 (home/"acceptance-profile-path").write_text(str(profile))
 '''
-verify = '''import hashlib,json,urllib.request as u,yaml
+verify = '''import hashlib,json,urllib.request as u
+try:
+    import hermes_yaml as yaml
+except ImportError:
+    import yaml
 from pathlib import Path
 from hermes_state import SessionDB
 home=Path("/opt/data")

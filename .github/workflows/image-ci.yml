@@ -56,7 +56,8 @@ jobs:
           image = json.loads(subprocess.check_output(['podman', 'image', 'inspect',
               'localhost/woow-hermes-agent:' + lock['image_version']], text=True))[0]
           head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-          assert image['Labels']['org.opencontainers.image.revision'] == head
+          labels = image.get('Labels') or image.get('Config', {}).get('Labels', {})
+          assert labels['org.opencontainers.image.revision'] == head
           receipt = {'source_sha': head, 'core': lock['tag'], 'upstream_commit': lock['commit'],
               'base': lock['image'], 'image_version': lock['image_version'], 'image_id': image['Id'],
               'run_id': os.environ['GITHUB_RUN_ID'], 'published': False}

@@ -98,6 +98,10 @@ authorizes release.
 
 ## Agent Connect notification acceptance
 
+For the official Hermes Mobile app, use the separate [Mobile acceptance
+contract](mobile-acceptance.md), including live-catalog defaults and the
+existing dashboard versus Webapp listener assessment.
+
 Agent Connect remains an optional public plugin. The host adapter stays
 pinned to the reviewed public plugin commit in
 `container/vendor/paseo/PROVENANCE.json`; this core update neither installs
