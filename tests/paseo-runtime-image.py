@@ -91,7 +91,7 @@ def inside(phase):
                    str(plugin / "tests/runtime.test.mjs"), timeout=240)
     passed = re.search(r"# pass (\d+)", fixtures)
     failed = re.search(r"# fail (\d+)", fixtures)
-    assert passed and failed and int(failed.group(1)) == 0
+    assert passed and failed and int(passed.group(1)) > 0 and int(failed.group(1)) == 0
     assert not run("tracked plugin source unchanged", "git", "-C", str(plugin), "status", "--porcelain", "--untracked-files=no")
     return {"source_commit": RC4, "runtime_revision": REVISION, "normal_prepare_installed": True,
             "audit_findings": 0, "canonical_locked_runtime_smoke": True,
