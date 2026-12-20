@@ -77,6 +77,9 @@ for root in (home,profile):
     value=yaml.safe_load(config.read_text()) or {}
     value.setdefault("approvals",{})["mode"]="manual"
     value.setdefault("web",{})["search_backend"]="ddgs"
+    value.setdefault("plugins",{})["disabled"]=["disk-cleanup","hermes-paseo","hermes-mobile-app-connector"]
+    value["plugins"]["enabled"]=["security-guidance"]
+    value["_default_plugins_installed"]=["hermes-mobile-app-connector"]
     config.write_text(yaml.safe_dump(value,sort_keys=False))
     with (root/".env").open("a") as stream:
         stream.write("\\nLITELLM_API_KEY=acceptance-dummy-provider\\n")
@@ -107,6 +110,10 @@ for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
     config=yaml.safe_load((root/"config.yaml").read_text())
     assert config["approvals"]["mode"]=="manual"
     assert config["web"]["search_backend"]=="ddgs"
+    assert config["plugins"]["disabled"]==["disk-cleanup","hermes-paseo","hermes-mobile-app-connector"]
+    assert config["plugins"]["enabled"]==["security-guidance"]
+    assert config["_default_plugins_installed"]==["hermes-mobile-app-connector"]
+    assert not (root/"plugins/hermes-mobile-app-connector").exists(),"removed Mobile connector was reinstalled"
     with SessionDB(root/"state.db") as db:
         assert db.get_session(sid) is not None
         assert any(m.get("content")==text for m in db.get_messages(sid))
@@ -130,6 +137,8 @@ try:
             run("podman", "volume", "create", volume)
         receipt["phase"] = "old-boot"
         boot(containers[0], args.old, volumes[0], envfile)
+        receipt["phase"] = "old-provision"
+        run("podman", "exec", containers[0], "/usr/local/bin/woow-provision", "--wait", "300", timeout=360)
         receipt["phase"] = "old-login-and-seed"
         execute(containers[0], login)
         execute(containers[0], seed)
@@ -139,12 +148,16 @@ try:
         run("podman", "volume", "export", "--output", str(archive), volumes[0], timeout=180)
         receipt["phase"] = "candidate-boot"
         boot(containers[1], args.new, volumes[0], envfile)
+        receipt["phase"] = "candidate-provision"
+        run("podman", "exec", containers[1], "/usr/local/bin/woow-provision", "--wait", "300", timeout=360)
         receipt["phase"] = "candidate-preservation"
         execute(containers[1], verify)
         receipt["phase"] = "rollback-restore"
         run("podman", "stop", "--time", "30", containers[1], timeout=60)
         run("podman", "volume", "import", volumes[1], str(archive), timeout=180)
         boot(containers[2], args.old, volumes[1], envfile)
+        receipt["phase"] = "rollback-provision"
+        run("podman", "exec", containers[2], "/usr/local/bin/woow-provision", "--wait", "300", timeout=360)
         receipt["phase"] = "rollback-preservation"
         execute(containers[2], verify)
         receipt["passed"] = True
