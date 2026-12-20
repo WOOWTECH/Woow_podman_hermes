@@ -1,9 +1,9 @@
 Vendored from https://github.com/WOOWTECH/Woow_ha_hermes_add_on @ d4cde4580840ae9b6e3d928427130190484223aa
-8ae2472d4c2ada8096f34a81ffb2cd182bae8fd6b8a4de488479c00dface8d34  hermes/patches/upstream-contract.py -> container/patches/upstream-contract.py
-ad4c9cc97dab5249c1e4680e1c241a89fad63158a3010662468a91df1ed441ab  hermes/patches/scoped-prompt-gc.py -> container/patches/scoped-prompt-gc.py
+c0101dff18144e9fbbd42bae0e49e4ce2e811649c679bcaa6e42e6ca10386b1e  hermes/patches/upstream-contract.py -> container/patches/upstream-contract.py
+7d9a882d3dd0a3ca157a0368531a72ad7169a7a16bb8e672c6767dd80df962fa  hermes/patches/scoped-prompt-gc.py -> container/patches/scoped-prompt-gc.py
 3729fddead993b886a1c5259b60215e200f6870478fff879db2c609849281fa4  hermes/rootfs/etc/cont-init.d/03-woow-dotenv -> container/rootfs/etc/cont-init.d/03-woow-dotenv
 3a2285275c7db53601a981fbd1699a93ac9929cfd2cd8e276dd155d226ed2054  hermes/rootfs/etc/cont-init.d/020-woow-provision -> container/rootfs/etc/cont-init.d/020-woow-provision
-a1e77b48e78ed1701fb13a6b5c8bb6f73495fd35e474fd67a5ac8e737a346330  hermes/rootfs/usr/local/bin/woow-provision -> container/rootfs/usr/local/bin/woow-provision
+c349855de8a9f0b2af0e513a3a7f2c2c58de1b9b1f32a575a9b086e06767fe31  hermes/rootfs/usr/local/bin/woow-provision -> container/rootfs/usr/local/bin/woow-provision
 caf9791169450ff09c210a8889715acf74fb9e84a496c24fee9312320a5f3fa2  hermes/rootfs/etc/s6-overlay/s6-rc.d/woow-provision/run (defaults only, merged into woow-provision)
 4b20d2a5687beb21c7bacf51b86d87736c12f52fbc57d12636f8890e60dd31ae  hermes/test/test-approval-gate.py -> tests/test-approval-gate.py
 1f0fea5c5fba280d63fba49281dc329c3f1eeff94e909d66b80f050fe8c469f6  hermes/test/test-scoped-prompt-gc.py -> tests/test-scoped-prompt-gc.py
@@ -11,9 +11,9 @@ c4e1890a8a2cedcb31c8a28f972779238ddad33afc36ca1d81d04a6c1f58123e  hermes/test/te
 05fe84f15d731636a1504e7bf133c34c5d009e27db2f82cd80e02c578817cdaa  hermes/test/run-scoped-prompt-gc-image.py -> tests/run-scoped-prompt-gc-image.py
 hermes/test/fixtures/scoped-prompt-gc/ -> tests/fixtures/scoped-prompt-gc/ (unchanged, with its LICENSE)
 
-Unchanged: upstream-contract.py, scoped-prompt-gc.py and the scoped-prompt-gc fixtures are byte-identical
-to the source (check with sha256sum). upstream-contract.py renders the login page with an HA ingress
-prefix; that only exercises upstream's prefix-aware renderer and needs nothing from Home Assistant.
+Historical origin: the first two patch hashes above now identify the Podman adaptations below,
+not byte-identical copies of the historical HA source. The old GC fixtures remain unchanged.
+upstream-contract.py exercises upstream's prefix-aware renderer without needing Home Assistant.
 
 Local changes:
 - 03-woow-dotenv: the keys come from the container environment (EnvironmentFile=hermes.env), not from
@@ -68,3 +68,26 @@ Local changes (Paseo):
   one) would silently move the OAuth callback and the Paseo origin away from hermes.env.
 - tests: paths point at container/; test-paseo-vendor.py checks the Podman packaging and this file;
   test-paseo-origin.py also runs every case through install.sh's hermes_origin.
+
+Hermes v0.23.6 adaptations (Podman-owned, 2026-12-20):
+- upstream-contract.py follows the moved tools/mcp and approval/gate modules, removes the retired
+  DashboardOAuthFlow profile argument, and mocks both session/interactive login provider lists.
+- scoped-prompt-gc.py adds the exact pristine/output SHA256 pins for the persistence store at
+  upstream a6d60eda2aa6d0bf59189a79647ca8e35600a141; retains the legacy reviewed inputs and fixtures.
+  Captures scope/expanded plus delegate prompts before retire/delete in the same write callback;
+  retains surviving references through either system_prompt_hash or tool_names. Unexpected bytes,
+  partial patches, missing files and symlinked source ancestors are rejected before writing.
+- upstream-version.py is new Podman-owned code, not vendored: compares install-stamp.json, the
+  immutable /etc/hermes/image-provenance.json and runtime version_info to container/upstream.json.
+0f2a4353c8ccc31d2f96f488760b528ca07fd828a6baa03234b411900b638053  hermes/patches/upstream-version.py -> container/patches/upstream-version.py (Podman-owned)
+
+Browser adaptation: v0.23.6 removes agent-browser; the Containerfile verifies upstream's baked
+Chromium executable as hermes and browser_exec availability. woow-provision no longer seeds the
+retired browser.backend=off selector, leaving existing user configuration intact.
+
+Official image provenance nuance: pyproject.toml and marker.version are 0.0.0; the install
+stamp (baseVersion/displayVersion) and runtime version_info authoritatively name 0.23.6.
+The verifier checks each field against its own immutable pin and checks all commit channels.
+
+Login contract: upstream now serves absolute HTTPS font stylesheets, not /fonts assets.
+Check that prefixing preserves those URLs and still prefixes auth links/actions.

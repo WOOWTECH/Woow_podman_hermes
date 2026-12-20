@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/image-test.sh: boot a built agent image in throwaway containers and check what the image and
-# its provisioning promise. Local only (CI does not build the image): it needs podman, ~4 GB of RAM
+# its provisioning promise. Runs in image-ci or on a capacity-approved build host; needs ~4 GB RAM
 # and a few minutes. It publishes no host port and touches no installed unit, volume or secret.
 #
 #   tests/image-test.sh [IMAGE]      default: localhost/woow-hermes-agent:<HERMES_IMAGE_TAG>
@@ -49,7 +49,7 @@ check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/hermes-image-test.XXXXXX")
 chmod 700 "$T"
 cleanup() {
-  podman rm -f -t 10 "$PFX-race" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" >/dev/null 2>&1 || true
+  podman rm -f -t 10 "$PFX-race" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" "$PFX-gc" "$PFX-approval" "$PFX-mobile" >/dev/null 2>&1 || true
   podman volume rm -f "$PFX-data-race" "$PFX-data" "$PFX-data-uid1000" "$PFX-data-paseo" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
@@ -97,7 +97,7 @@ wait_up() {
   return 1
 }
 in_c() { podman exec "$C" sh -c "$1" 2>/dev/null; }
-cfg() { podman exec -u hermes "$C" /opt/hermes/.venv/bin/hermes config get "$1" 2>&1; }
+cfg() { podman exec -u hermes "$C" /opt/hermes/.venv/bin/hermes config get "$1"; }
 envkey() { in_c "sed -n 's/^$1=//p' /opt/data/.env"; }
 
 # ---- B2 race -------------------------------------------------------------------------------------
@@ -124,7 +124,7 @@ check "B1 /opt/data belongs to uid 1000" test "$(in_c 'stat -c %u:%g /opt/data')
 # ---- B2 ------------------------------------------------------------------------------------------
 check "B2 woow-provision exits 0" podman exec "$C" /usr/local/bin/woow-provision --wait 300
 check "B2 woow-provision exits 0 again (idempotent)" podman exec "$C" /usr/local/bin/woow-provision --wait 60
-for kv in web.search_backend=ddgs web.extract_backend=parallel browser.backend=off \
+for kv in web.search_backend=ddgs web.extract_backend=parallel \
   platforms.webhook.enabled=true approvals.mode=smart approvals.cron_mode=deny approvals.unattended_mode=deny; do
   got=$(cfg "${kv%%=*}")
   check "B2 ${kv%%=*} is ${kv#*=} (got $got)" test "$got" = "${kv#*=}"
@@ -170,9 +170,16 @@ podman rm -f -t 30 "$C" >/dev/null
 # ---- B5 ------------------------------------------------------------------------------------------
 check "B5 the unattended approval gate refuses cron/API/webhook commands" \
   podman run --rm --name "$PFX-approval" -v "$REPO/tests:/t:ro" --entrypoint /opt/hermes/.venv/bin/python "$IMAGE" /t/test-approval-gate.py
-id=$(podman image inspect --format '{{.Id}}' "$IMAGE")
-check "B5 the scoped prompt GC holds against the image's real SessionDB" \
-  bash -c "python3 '$REPO/tests/run-scoped-prompt-gc-image.py' --image 'sha256:$id' | grep -q '\"expected_result\": true'"
+check "B5 scoped prompt GC holds against the image's actual persistence repositories" \
+  podman run --rm --name "$PFX-gc" --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user 1000:1000 --tmpfs /tmp:rw,size=128m,mode=1777 \
+    -e PYTHONDONTWRITEBYTECODE=1 -v "$REPO/tests:/t:ro" \
+    --entrypoint /opt/hermes/.venv/bin/python "$IMAGE" /t/test-current-persistence.py
+check "B5 official Mobile defaults respect catalog tier, lazy-install policy and prior user choices" \
+  podman run --rm --name "$PFX-mobile" --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user 1000:1000 --tmpfs /tmp:rw,size=128m,mode=1777 \
+    -e PYTHONDONTWRITEBYTECODE=1 -v "$REPO/tests:/t:ro" \
+    --entrypoint /opt/hermes/.venv/bin/python "$IMAGE" /t/test-mobile-defaults.py
 
 # ---- B6 ------------------------------------------------------------------------------------------
 podman volume create "$PFX-data-uid1000" >/dev/null
@@ -227,6 +234,8 @@ login() {
     http://127.0.0.1:9119/auth/password-login' sh "$@" >/dev/null 2>&1
 }
 CAP=/api/hermes-paseo-host/capabilities
+check "M1 the existing dashboard authenticates official Mobile plugin routes before dispatch" \
+  test "$(req GET /api/plugins/hermes-mobile-app-connector/ | cut -d' ' -f1)" = 401
 check "P2 the adapter route refuses an anonymous caller (401)" test "$(req GET $CAP -H "Origin: $PUB" | cut -d' ' -f1)" = 401
 check "P4 the loopback login works with an HTTPS public URL" login
 check "P4 the loopback session reaches the API" test "$(req GET /api/config -b /tmp/p-cookie | cut -d' ' -f1)" = 200

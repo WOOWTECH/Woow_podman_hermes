@@ -23,7 +23,7 @@ webhook 接收器）以 rootless Podman
 所有動到資料卷的步驟則由映像內的佈建腳本負責：開機時（`cont-init.d/020-woow-provision`、
 `cont-init.d/03-woow-dotenv`），以及 gateway 健康後（`hermes-provision.service` → `/usr/local/bin/woow-provision`）。
 
-映像與佈建對齊 [Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on)（Hermes v0.22.5）：
+映像與佈建對齊 [Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on)（Hermes core 0.23.6 候選版）：
 相同的上游基底、修補、預設值與 Paseo 主機介面，只少了 HA 才有的部分（Ingress、Supervisor token 邊界）。
 取自該 add-on 的檔案與雜湊列在 `container/patches/PROVENANCE`。
 
@@ -345,7 +345,7 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
 
 - **`slim`（預設）** — 釘版的上游基底，加上舊 `deploy.sh` 對執行中容器做的那些事：tmux、`hermes` CLI
   symlink、移除未用到的二進位與 skill 包、釘版的 `ddgs`、釘版並驗證校驗碼的 OfficeCLI、釘版的 superpowers
-  skills 種子；並如同 HA add-on，加入以上游雜湊檢查的套件釘版安裝的 `agent-browser`，以及兩個建置期修補：
+  skills 種子；並如同 HA add-on，加入上游已釘版內建的 Chromium／`browser_exec`，以及兩個建置期修補：
   `upstream-contract.py`（驗證原生的 dashboard 登入、MCP OAuth state／issuer 處理與無人值守 approval 路徑）與
   `scoped-prompt-gc.py`（刪除 session 時只回收該 session 參照的 system prompt，而不是所有未被參照的）。
   最後一個建置步驟會逐項驗證它們真的存在。
@@ -357,19 +357,18 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
 scripts/build-image.sh                 # tag 不存在時才建置
 scripts/build-image.sh --force         # 重新建置；舊映像保留為 <tag>-prev
 tests/patch-anchors.sh                 # 對照釘版的上游 tag 檢查修補與上游契約
-tests/image-test.sh                    # 以拋棄式容器啟動建好的映像（本機，約 5 分鐘）
+tests/image-test.sh                    # 在核定建置主機或 CI 以拋棄式容器測試映像
 ```
 
 升級上游基底時，必須同時更新 `scripts/common.sh` 的 `HERMES_BASE` 與 `HERMES_IMAGE_TAG`，以及
 `quadlet/hermes-agent.container` 的 `Image=`；CI 會檢查三者一致。tag 格式為 `<上游 tag>-woow<N>`。基底以
-digest 釘在 `v0.22.5`，它已在自己的 dashboard OAuth 流程中轉送 RFC 9207 `iss`，因此舊的 `iss-callback.py`／
+digest 釘在 `v0.23.6`，它已在自己的 dashboard OAuth 流程中轉送 RFC 9207 `iss`，因此舊的 `iss-callback.py`／
 `iss-permissive.py` 修補已移除，MCP SDK 的 issuer 檢查也不再放寬：回傳不同 issuer 的 OAuth 伺服器必須修正其
 metadata，之後重新連接該整合。
 
 `tests/image-test.sh [IMAGE]` 不發布任何埠，分別以全新 volume、像 compose 堆疊留下的 uid 1000 volume，以及
 HTTPS 公開網址啟動映像，檢查 s6、dashboard、佈建、`.env` 合併、登入在重啟後仍有效、approval gate、scoped prompt
-GC，以及 Paseo 主機介面（權限降級、Origin、loopback 與 tunnel 登入、`INVALID_DASHBOARD_ORIGIN`）。CI 無法建置
-映像，請在發佈前於本機執行。請設定 `IMAGE_TEST_PREFIX`，讓它的容器與 volume 名稱不會和主機上其他東西衝突。
+GC，以及 Paseo 主機介面（權限降級、Origin、loopback 與 tunnel 登入、`INVALID_DASHBOARD_ORIGIN`）。`image-ci` 會建置舊版和候選映像，執行原資料升級及冷備份回復演練。請設定 `IMAGE_TEST_PREFIX`，讓它的容器與 volume 名稱不會和主機上其他東西衝突。
 
 ## 驗證
 
@@ -622,3 +621,5 @@ docs/migration-rehearsal-toypark1234.md   遷移端對端預演的實際輸出
 | `unable to find network with name or ID hermes` | 網路在 systemd 之外被刪除（`podman system reset`、`podman network rm`），但 `hermes-network.service` 仍是 active。再執行一次 `scripts/install.sh`：它會重啟該單元與容器。以同樣方式消失的 volume 會以**空的**重建並發出警告，請用 `scripts/restore.sh` 還原。 |
 | Paseo 顯示 `INVALID_DASHBOARD_ORIGIN` 或 `ORIGIN_DENIED` | 見 [Paseo](#paseo)：公開網址必須是瀏覽器網址列的精確 Origin。 |
 | 容器開機時停止並顯示 `Invalid HERMES_PASEO_EXTRA_ORIGIN` | 修正 `hermes.env` 的值（scheme://host[:port]，不含路徑），再執行會先驗證它的 `scripts/install.sh`。 |
+
+Hermes 0.23.6 候選版的原生升級、冷備份還原演練、資料與配對身分保存，以及通知伺服器／手機分開驗收，請見[升級指南](docs/upgrade-0.23.6.md)。`image-ci` 會建置舊版與候選映像並測試；此來源變更不發布映像，也不升級正式服務。

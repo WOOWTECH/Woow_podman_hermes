@@ -42,9 +42,10 @@ for patch in (REPO / "container/patches").glob("*.py"):
     digest = hashlib.sha256(patch.read_bytes()).hexdigest()
     assert f"{digest}  hermes/patches/{patch.name}" in provenance, f"{patch.name} differs from its PROVENANCE hash"
 
-# The browser tool is baked in from upstream's package manager into a build-only HERMES_HOME.
-assert "export HERMES_HOME=/opt/woow/browser-home" in containerfile
-assert "command -v tmux officecli agent-browser" in containerfile
+# v0.23.6 already ships Chromium and browser_exec; the old package is retired.
+assert "chromium-executable-path" in containerfile and "browser_exec_available" in containerfile
+assert 'ensure("agent-browser"' not in containerfile
+assert "command -v tmux officecli" in containerfile
 
 # The TUI runs from the root-owned image tree: no chown of it, no copy into /opt/data.
 assert "chown -R hermes:hermes /opt/hermes/ui-tui" not in code(REPO / "container/Containerfile")
@@ -85,8 +86,9 @@ for toolset in ("moa", "homeassistant"):
 
 # Defaults written while the keys are empty.
 for default in ("set_default web.search_backend ddgs", "set_default web.extract_backend parallel",
-                "set_default browser.backend off", "set_default platforms.webhook.enabled true"):
+                "set_default platforms.webhook.enabled true"):
     assert default in provision, default
+assert "set_default browser.backend" not in provision
 
 # .env is merged, not rewritten, and never carries a secret the unit manages.
 dotenv = code(rootfs / "etc/cont-init.d/03-woow-dotenv")

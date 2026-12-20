@@ -52,10 +52,12 @@ if [[ -f $ENV_FILE ]]; then
 fi
 args=()
 [[ -z $cpus ]] || args+=(--cpuset-cpus "$cpus")
+source_revision=$(git -C "$REPO" rev-parse --verify HEAD 2>/dev/null || printf unknown)
 ql_info "building $HERMES_IMAGE (target $target) from the pinned base; this takes 5-15 minutes"
 nice -n 10 podman build --format=docker --target "$target" "${args[@]}" \
   --build-arg "HERMES_BASE=$HERMES_BASE" \
   --build-arg "WOOW_IMAGE_VERSION=$HERMES_IMAGE_TAG" \
+  --build-arg "WOOW_SOURCE_REVISION=$source_revision" \
   -t "$HERMES_IMAGE" -f "$REPO/container/Containerfile" "$REPO/container" \
   || ql_die "podman build failed; nothing was changed"
 ql_info "built $HERMES_IMAGE"

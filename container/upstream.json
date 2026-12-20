@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/NousResearch/hermes-agent",
+  "tag": "v0.23.6",
+  "project_version": "0.0.0",
+  "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+  "image": "docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b",
+  "image_version": "v0.23.6-woow1",
+  "platform": "linux/amd64",
+  "source_sha256": {
+    "persistence/sqlite/conversation/_store/sessions.py": "aadcabfa76108df3f9917df11e2e6a28e2cbb257a21afd6e76f5b05dbe6f7a8a",
+    "tools/mcp/oauth.py": "4ff5c6cc0df6a13f07c28f3fb0c47ca9cbf0949a088629356bf83292a753f2f8",
+    "tools/mcp/dashboard_oauth.py": "07ba69ebdffb3e88febf8d6960b544066464a4bd0717d678d4a3b9bb37c6d898",
+    "approval/gate.py": "c9d05922c9a7210d3932f84c419701cb589840badfc2e338fcf0fb825498e7d8"
+  }
+}

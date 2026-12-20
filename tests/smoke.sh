@@ -115,11 +115,11 @@ auth=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -K "$TMP/apirc" "http://$hos
 if [[ $anon == 401 || $anon == 403 ]]; then pass "A6 /v1/models without the key returns $anon"; else fail "A6 /v1/models without the key returned $anon"; fi
 if [[ $auth == 200 ]]; then pass "A6 /v1/models with the key returns 200"; else fail "A6 /v1/models with the key returned $auth"; fi
 
-# A7 everything the old deploy.sh did to the running container is in the image, plus the browser CLI
-if podman exec hermes-agent sh -c 'command -v tmux >/dev/null && test -x /usr/local/bin/officecli && test -L /usr/local/bin/hermes && command -v agent-browser >/dev/null && /opt/hermes/.venv/bin/python3 -c "from ddgs import DDGS"' >/dev/null 2>&1; then
-  pass "A7 tmux, officecli, the hermes CLI, agent-browser and ddgs are in the image"
+# A7 deployment tools plus the native v0.23.6 Chromium/browser_exec runtime
+if podman exec hermes-agent sh -c 'command -v tmux >/dev/null && test -x /usr/local/bin/officecli && test -L /usr/local/bin/hermes && test -s /etc/hermes/chromium-executable-path && /opt/hermes/.venv/bin/python3 -c "from ddgs import DDGS; from tools.browser_use_cli import browser_exec_available; assert browser_exec_available()"' >/dev/null 2>&1; then
+  pass "A7 tmux, officecli, the hermes CLI, Chromium/browser_exec and ddgs are in the image"
 else
-  fail "A7 a baked-in tool is missing (tmux / officecli / hermes CLI / agent-browser / ddgs)"
+  fail "A7 a baked-in tool is missing (tmux / officecli / hermes CLI / Chromium/browser_exec / ddgs)"
 fi
 
 # A8 immutability: the image layer is untouched, the native OAuth issuer handling and the scoped
@@ -134,10 +134,15 @@ if podman exec hermes-agent grep -q 'iss: Optional\[str\] = None' /opt/hermes/he
 else
   fail "A8 the MCP OAuth callback no longer takes iss in the running image"
 fi
-if podman exec hermes-agent grep -q 'gc_roots' /opt/hermes/hermes_state_sessions.py >/dev/null 2>&1; then
+if podman exec hermes-agent grep -q 'gc_roots' /opt/hermes/persistence/sqlite/conversation/_store/sessions.py >/dev/null 2>&1; then
   pass "A8 the scoped prompt GC patch is present"
 else
   fail "A8 the scoped prompt GC patch is missing from the running image"
+fi
+if podman exec hermes-agent /opt/hermes/.venv/bin/python /opt/woow/verify-upstream.py >/dev/null 2>&1; then
+  pass "A8 core runtime provenance matches the reviewed release"
+else
+  fail "A8 core runtime provenance differs from the reviewed release"
 fi
 
 # A9 provisioning touched only the data volume, and the stamps are there
@@ -152,8 +157,8 @@ if podman exec hermes-agent grep -qE '^(API_SERVER_KEY|WEBHOOK_SECRET|HERMES_DAS
 else
   pass "A9 /opt/data/.env carries none of the secrets the unit manages"
 fi
-defaults=$(podman exec -u hermes hermes-agent sh -c 'for k in web.search_backend web.extract_backend browser.backend platforms.webhook.enabled approvals.cron_mode; do printf "%s=%s\n" "$k" "$(/opt/hermes/.venv/bin/hermes config get "$k" 2>&1)"; done' 2>/dev/null || true)
-want=$'web.search_backend=ddgs\nweb.extract_backend=parallel\nbrowser.backend=off\nplatforms.webhook.enabled=true\napprovals.cron_mode=deny'
+defaults=$(podman exec -u hermes hermes-agent sh -c 'for k in web.search_backend web.extract_backend platforms.webhook.enabled approvals.cron_mode; do printf "%s=%s\n" "$k" "$(/opt/hermes/.venv/bin/hermes config get "$k" 2>&1)"; done' 2>/dev/null || true)
+want=$'web.search_backend=ddgs\nweb.extract_backend=parallel\nplatforms.webhook.enabled=true\napprovals.cron_mode=deny'
 if [[ $defaults == "$want" ]]; then
   pass "A9 web/browser/webhook defaults are set and unattended commands are denied (cron_mode deny)"
 else

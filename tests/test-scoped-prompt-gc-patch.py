@@ -57,6 +57,21 @@ class PatchTests(unittest.TestCase):
             patcher.patch_directory(self.root)
         self.assertEqual((self.root / "hermes_state.py").read_text(), "monolithic untouched\n")
 
+    def test_persistence_source_never_falls_back_and_rejects_linked_ancestor(self):
+        (self.root / "hermes_state.py").write_text("facade untouched\n")
+        store = self.root / "persistence"
+        store.mkdir()
+        with self.assertRaises(FileNotFoundError):
+            patcher.patch_directory(self.root)
+        store.rmdir()
+        outside = self.root / "outside"
+        outside.mkdir()
+        store.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            patcher.patch_directory(self.root)
+        self.assertEqual((self.root / "hermes_state.py").read_text(), "facade untouched\n")
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_missing_or_duplicate_delete_method_rejected(self):
         source = (HERE / "fixtures/scoped-prompt-gc/monolithic.py").read_text()
         for changed in (source.replace("def delete_sessions(", "def renamed_delete_sessions("), source + "\n" + source):
@@ -66,13 +81,16 @@ class PatchTests(unittest.TestCase):
     def test_reviewed_full_file_apply_check_idempotence_and_drift(self):
         if self.source_dir is None:
             self.skipTest("full source pins verified by image build or --source-dir")
-        files = [p for p in self.source_dir.iterdir() if p.name in patcher.SPECS]
+        current = "persistence/sqlite/conversation/_store/sessions.py"
+        names = [current] if (self.source_dir / "persistence").exists() else [n for n in patcher.SPECS if "/" not in n]
+        files = [self.source_dir / n for n in names if (self.source_dir / n).exists()]
         self.assertTrue(files)
         for source in files:
             with self.subTest(source=source.name):
                 directory = self.root / source.stem
                 directory.mkdir()
-                target = directory / source.name
+                target = directory / source.relative_to(self.source_dir)
+                target.parent.mkdir(parents=True, exist_ok=True)
                 original = source.read_bytes()
                 target.write_bytes(original)
                 with self.assertRaises(ValueError):
