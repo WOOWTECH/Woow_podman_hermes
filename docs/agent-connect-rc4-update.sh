@@ -39,20 +39,27 @@ done
 cmp -s "$stage/host/hermes" /opt/hermes/.venv/bin/hermes || {
     echo 'HOST_PAIR_MISMATCH: use the reviewed woow2 host before preparing rc4' >&2; exit 1;
 }
+printf 'original-status\n' >"$stage/checkpoint"
 printf '{}\n' | node ./bin/control.mjs status >"$stage/before.json"
+printf 'prepare\n' >"$stage/checkpoint"
 printf '{}\n' | node "$stage/bin/control.mjs" prepare >"$stage/prepare.json"
 node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1]));process.exit(s.installed===true?0:1)' "$stage/prepare.json"
 runtime_root=$(node --input-type=module -e 'import {pathToFileURL} from "node:url"; const m=await import(pathToFileURL(process.argv[1])); process.stdout.write(m.locations().runtimeDir)' "$stage/src/state.mjs")
+printf 'audit\n' >"$stage/checkpoint"
 npm audit --omit=dev --prefix "$runtime_root/releases/0.11.2-r4-6ed7631fdc1b" --json >"$stage/audit.json"
 node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1]));process.exit(s.metadata.vulnerabilities.total===0?0:1)' "$stage/audit.json"
 # A concurrent source edit or update stops this operation before stopping the daemon.
+printf 'recheck-original-source\n' >"$stage/checkpoint"
 test "$(git rev-parse HEAD)" = "$previous"
 test -z "$(git status --porcelain --untracked-files=no)"
 if node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1]));process.exit(s.daemon.running===true?0:1)' "$stage/before.json"; then
+    printf 'stop-original\n' >"$stage/checkpoint"
     printf '{}\n' | node ./bin/control.mjs stop >"$stage/stopped.json"
     node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1]));process.exit(s.daemon.running===false?0:1)' "$stage/stopped.json"
 fi
+printf 'fast-forward\n' >"$stage/checkpoint"
 git merge --ff-only "$target"
 test "$(git rev-parse HEAD)" = "$target"
+printf 'complete\n' >"$stage/checkpoint"
 echo 'Approved rc4 source prepared and fast-forwarded. Retain the private staging directory and prior runtime releases.'
 echo 'Reload Dashboard; resume only if previously running. Paused/disabled choices stay operator-controlled.'

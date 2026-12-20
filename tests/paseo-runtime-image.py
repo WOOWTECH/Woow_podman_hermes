@@ -14,11 +14,22 @@ RC3 = "7b9c88d032672f688c88df222e384ce3bc1af2f2"
 RC4 = "1636226611225372090017deb583e4c3c9607bc8"
 REVISION = "0.11.2-r4-6ed7631fdc1b"
 LOCK = "6ed7631fdc1bcceb45c5e58602d223c2c29f981b1a07decbd5f469f614bbd380"
+CURRENT_CHECK = "initialization"
+PROBE_FAILURE = None
 
 
 def run(label, *command, timeout=180, **kwargs):
+    global CURRENT_CHECK, PROBE_FAILURE
+    CURRENT_CHECK = label
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, **kwargs)
     if result.returncode:
+        for line in result.stdout.splitlines():
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(data, dict) and set(data) == {"probe_failure"}:
+                PROBE_FAILURE = data["probe_failure"]
         # Never expose controller/npm output or environment values in receipts.
         raise RuntimeError(label + " failed with status " + str(result.returncode))
     return result.stdout.strip()
@@ -95,7 +106,26 @@ def main():
     parser.add_argument("--new")
     args = parser.parse_args()
     if args.inside:
-        print(json.dumps(inside(args.inside), sort_keys=True))
+        try:
+            print(json.dumps(inside(args.inside), sort_keys=True))
+        except Exception as error:
+            diagnostic = {"check": CURRENT_CHECK, "error_type": type(error).__name__}
+            stages = sorted(Path("/opt/data").glob(".agent-connect-rc4-prepare.*"), key=lambda p: p.stat().st_mtime_ns)
+            if stages:
+                stage = stages[-1]
+                checkpoint = stage / "checkpoint"
+                if checkpoint.exists():
+                    diagnostic["recipe_checkpoint"] = checkpoint.read_text().strip()
+                for name in ("before", "prepare", "audit", "stopped"):
+                    try:
+                        data = json.loads((stage / (name + ".json")).read_text())
+                    except (OSError, ValueError):
+                        continue
+                    diagnostic[name] = {"code": data.get("code"), "installed": data.get("installed"),
+                                        "prepare_stage": data.get("prepare", {}).get("stage"),
+                                        "audit_error_code": data.get("error", {}).get("code")}
+            print(json.dumps({"probe_failure": diagnostic}, sort_keys=True))
+            raise SystemExit(1)
         return
     assert args.old and args.new
     prefix = "hermes-rc4-runtime-" + uuid.uuid4().hex[:12]
@@ -117,6 +147,8 @@ def main():
             receipt[phase] = json.loads(result)
         receipt.update(passed=True, phase="complete")
     finally:
+        if PROBE_FAILURE is not None:
+            receipt["failure"] = PROBE_FAILURE
         subprocess.run(["podman", "rm", "-f", "--time", "10", container], capture_output=True, timeout=45)
         subprocess.run(["podman", "volume", "rm", volume], capture_output=True, timeout=30)
         receipt["cleaned"] = all(subprocess.run(["podman", kind, "exists", name], capture_output=True).returncode == 1
