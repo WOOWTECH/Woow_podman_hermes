@@ -80,7 +80,7 @@ cookie=Path("/opt/data/acceptance-cookie")
 cookie.write_text("; ".join(x.split(";")[0] for x in cookies))
 cookie.chmod(0o600)
 '''
-seed = '''import hashlib,inspect,json,os
+seed = '''import hashlib,inspect,json,os,subprocess
 try:
     import hermes_yaml as yaml
 except ImportError:
@@ -98,6 +98,15 @@ with SessionDB(profile/"state.db") as db:
     db.create_session("profile-history",source="cli")
     db.append_message("profile-history","user","preserved profile history")
 for root in (home,profile):
+    # woow1 already installs Mobile on fresh data. Model an actual user removal
+    # before seeding the preserved choices; the former 0.22.5 baseline lacked it.
+    acceptance_check="seed-normal-mobile-removal"
+    mobile=root/"plugins/hermes-mobile-app-connector"
+    if mobile.exists():
+        removal_env=dict(os.environ,HOME=str(home),HERMES_HOME=str(root))
+        subprocess.run(["/opt/hermes/.venv/bin/hermes","plugins","remove","hermes-mobile-app-connector"],
+                       env=removal_env,check=True,capture_output=True,text=True,timeout=60)
+    assert not mobile.exists(),"fixture did not remove Mobile"
     config=root/"config.yaml"
     value=yaml.safe_load(config.read_text()) or {}
     value.setdefault("approvals",{})["mode"]="manual"
