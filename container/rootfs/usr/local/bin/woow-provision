@@ -45,12 +45,20 @@ fi
 python3 /opt/woow/fix-model-routes.py "$CFG"
 
 # Defaults, written only while a key has no value, so a value set later in the dashboard is kept.
-# `config get` prints "" for a key with an empty default and "Config key not set: ..." on stderr (exit
-# 1) for an unknown one; the `|| true` keeps that exit from ending this script under set -e.
+# Keep diagnostic stderr separate from the value. Only an explicitly missing key
+# or an empty successful value permits a default; other read failures stop provisioning.
 set_default() {
-  local current
-  current=$(hermes_cli config get "$1" 2>&1) || true
-  if [[ -z $current || $current == "Config key not set"* ]]; then
+  local current diagnostics rc=0
+  diagnostics=$(mktemp)
+  current=$(hermes_cli config get "$1" 2>"$diagnostics") || rc=$?
+  if ((rc != 0)) && ! { ((rc == 1)) && grep -qxF "Config key not set: $1" "$diagnostics"; }; then
+    cat "$diagnostics" >&2
+    rm -f "$diagnostics"
+    return "$rc"
+  fi
+  cat "$diagnostics" >&2
+  rm -f "$diagnostics"
+  if [[ -z $current ]]; then
     hermes_cli config set "$1" "$2" >/dev/null && echo "woow-provision: set $1 = $2"
   fi
 }

@@ -61,7 +61,10 @@ RUN curl -fsSL --retry 5 -o /usr/local/bin/officecli \
 
 # v0.23.6 replaces agent-browser with browser_exec and already bakes the
 # hash-pinned Chromium into the image. Prove that native browser as the runtime user.
-RUN BROWSER="$(cat /etc/hermes/chromium-executable-path)" \
+# The official slim base omits pnpm although passive runtime activation requires it.
+# Stage its exact pm/lock.json artifact here, never lazily into a running service.
+RUN python3 -c 'import pm; pm.ensure("pnpm"); problems = pm.activate(); assert not problems, problems' \
+ && BROWSER="$(cat /etc/hermes/chromium-executable-path)" \
  && test -x "$BROWSER" \
  && /command/s6-setuidgid hermes "$BROWSER" --version \
  && python3 -c 'from tools.browser_use_cli import browser_exec_available; assert browser_exec_available()'

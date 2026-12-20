@@ -128,19 +128,27 @@ try:
         envfile.write_text("".join(key + "=" + value + "\n" for key, value in env.items()))
         for volume in volumes:
             run("podman", "volume", "create", volume)
+        receipt["phase"] = "old-boot"
         boot(containers[0], args.old, volumes[0], envfile)
+        receipt["phase"] = "old-login-and-seed"
         execute(containers[0], login)
         execute(containers[0], seed)
+        receipt["phase"] = "cold-backup"
         run("podman", "stop", "--time", "30", containers[0], timeout=60)
         archive = Path(temporary) / "cold-backup.tar"
         run("podman", "volume", "export", "--output", str(archive), volumes[0], timeout=180)
+        receipt["phase"] = "candidate-boot"
         boot(containers[1], args.new, volumes[0], envfile)
+        receipt["phase"] = "candidate-preservation"
         execute(containers[1], verify)
+        receipt["phase"] = "rollback-restore"
         run("podman", "stop", "--time", "30", containers[1], timeout=60)
         run("podman", "volume", "import", volumes[1], str(archive), timeout=180)
         boot(containers[2], args.old, volumes[1], envfile)
+        receipt["phase"] = "rollback-preservation"
         execute(containers[2], verify)
         receipt["passed"] = True
+        receipt["phase"] = "complete"
 finally:
     for name in containers:
         subprocess.run(["podman", "rm", "-f", "--time", "10", name], capture_output=True, timeout=45)
@@ -148,6 +156,8 @@ finally:
         subprocess.run(["podman", "volume", "rm", name], capture_output=True, timeout=30)
     receipt["cleaned"] = all(subprocess.run(["podman", kind, "exists", name], capture_output=True).returncode == 1
                              for kind, names in (("container", containers), ("volume", volumes)) for name in names)
+    if os.environ.get("UPGRADE_RECEIPT_PATH"):
+        Path(os.environ["UPGRADE_RECEIPT_PATH"]).write_text(json.dumps(receipt, indent=2))
     print(json.dumps(receipt, sort_keys=True))
     if not receipt["cleaned"]:
         raise RuntimeError("task-owned test resources remain")

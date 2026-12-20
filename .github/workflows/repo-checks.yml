@@ -32,7 +32,9 @@ jobs:
         run: python3 -m py_compile container/patches/*.py container/fix-model-routes.py container/vendor/paseo/*.py container/rootfs/opt/woow/paseo_origin.py
 
       - name: In-image provisioning behaviour (fix-model-routes exit codes)
-        run: tests/provisioning-test.sh
+        run: |
+          tests/provisioning-test.sh
+          tests/provision-defaults.sh
 
       - name: Build, unit and provisioning contract (no image)
         run: |

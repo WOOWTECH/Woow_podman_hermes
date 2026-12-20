@@ -97,7 +97,7 @@ wait_up() {
   return 1
 }
 in_c() { podman exec "$C" sh -c "$1" 2>/dev/null; }
-cfg() { podman exec -u hermes "$C" /opt/hermes/.venv/bin/hermes config get "$1" 2>&1; }
+cfg() { podman exec -u hermes "$C" /opt/hermes/.venv/bin/hermes config get "$1"; }
 envkey() { in_c "sed -n 's/^$1=//p' /opt/data/.env"; }
 
 # ---- B2 race -------------------------------------------------------------------------------------

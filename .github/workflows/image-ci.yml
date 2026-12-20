@@ -35,14 +35,17 @@ jobs:
             -f "$RUNNER_TEMP/hermes-previous/container/Containerfile" "$RUNNER_TEMP/hermes-previous/container"
 
       - name: Build candidate through the native launcher
+        id: build
         run: scripts/build-image.sh --target slim
 
       - name: Candidate boot, provisioning, auth and host adapter contracts
+        id: fresh
         env:
           IMAGE_TEST_PREFIX: hermes-ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: tests/image-test.sh
 
       - name: Upstream provenance matches the exact core release
+        id: provenance
         run: |
           podman run --rm --network none -v "$PWD:/repo:ro" \
             --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow1 \
@@ -65,12 +68,8 @@ jobs:
           print(json.dumps(receipt, sort_keys=True))
           PY
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: podman-image-receipt-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/podman-image-receipt.json
-
       - name: Unpatched official persistence negative control
+        id: negative
         run: |
           base=$(python3 -c 'import json; print(json.load(open("container/upstream.json"))["image"])')
           if podman run --rm --network none --read-only --cap-drop ALL --user 1000:1000 \
@@ -85,6 +84,39 @@ jobs:
           fi
 
       - name: Existing profile, history, plugin identity and dashboard session survive upgrade and restored rollback
+        id: upgrade
+        env:
+          UPGRADE_RECEIPT_PATH: ${{ runner.temp }}/podman-upgrade-receipt.json
         run: |
           python3 tests/upgrade-image.py --old localhost/woow-hermes-agent:v0.22.5-woow4 \
             --new localhost/woow-hermes-agent:v0.23.6-woow1
+
+      - name: Record acceptance outcomes for this exact source head
+        if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          FRESH_OUTCOME: ${{ steps.fresh.outcome }}
+          PROVENANCE_OUTCOME: ${{ steps.provenance.outcome }}
+          NEGATIVE_OUTCOME: ${{ steps.negative.outcome }}
+          UPGRADE_OUTCOME: ${{ steps.upgrade.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          outcomes = {name.lower(): os.environ[name + '_OUTCOME']
+              for name in ('BUILD', 'FRESH', 'PROVENANCE', 'NEGATIVE', 'UPGRADE')}
+          receipt = {'source_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+              'run_id': os.environ['GITHUB_RUN_ID'], 'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'outcomes': outcomes, 'acceptance_passed': all(x == 'success' for x in outcomes.values()),
+              'published': False}
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'podman-image-acceptance.json').write_text(json.dumps(receipt, indent=2))
+          print(json.dumps(receipt, sort_keys=True))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: podman-image-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/podman-image-receipt.json
+            ${{ runner.temp }}/podman-image-acceptance.json
+            ${{ runner.temp }}/podman-upgrade-receipt.json
