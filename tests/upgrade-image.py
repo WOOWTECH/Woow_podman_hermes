@@ -136,13 +136,18 @@ for name,digest in snapshot.items():
     assert hashlib.sha256((home/name).read_bytes()).hexdigest()==digest,"preservation failed: "+name
 for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
                       (Path((home/"acceptance-profile-path").read_text()),"profile-history","preserved profile history")):
-    acceptance_check="configuration:"+sid
     config=yaml.safe_load((root/"config.yaml").read_text())
+    acceptance_check="approval-mode:"+sid
     assert config["approvals"]["mode"]=="manual"
+    acceptance_check="search-backend:"+sid
     assert config["web"]["search_backend"]=="ddgs"
+    acceptance_check="disabled-plugins:"+sid
     assert config["plugins"]["disabled"]==["disk-cleanup","hermes-paseo","hermes-mobile-app-connector"]
+    acceptance_check="enabled-plugins:"+sid
     assert config["plugins"]["enabled"]==["security-guidance"]
+    acceptance_check="mobile-installation-ledger:"+sid
     assert "hermes-mobile-app-connector" in config["_default_plugins_installed"]
+    acceptance_check="removed-mobile-stays-removed:"+sid
     assert not (root/"plugins/hermes-mobile-app-connector").exists(),"removed Mobile connector was reinstalled"
     acceptance_check="history:"+sid
     with SessionDB(root/"state.db") as db:
@@ -193,6 +198,8 @@ try:
         receipt["phase"] = "old-login-and-seed"
         execute(containers[0], login)
         execute(containers[0], seed)
+        receipt["phase"] = "old-seed-verification"
+        execute(containers[0], verify + verify_old_session)
         receipt["phase"] = "cold-backup"
         run("podman", "stop", "--time", "30", containers[0], timeout=60)
         archive = Path(temporary) / "cold-backup.tar"
