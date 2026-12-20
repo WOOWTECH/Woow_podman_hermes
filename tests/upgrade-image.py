@@ -44,7 +44,8 @@ def execute(container, source):
 except Exception as error:
     print(json.dumps({"acceptance_check_failure": {
         "check": globals().get("acceptance_check", "initialization"),
-        "error_type": type(error).__name__}}))
+        "error_type": type(error).__name__,
+        "http_status": getattr(error, "code", globals().get("acceptance_http_status"))}}))
     raise SystemExit(1)
 '''
     return run("podman", "exec", "-i", "--user", "hermes", "--env", "HOME=/opt/data",
@@ -54,6 +55,10 @@ except Exception as error:
 def boot(container, image, volume, envfile):
     run("podman", "run", "-d", "--name", container, "--env-file", str(envfile),
         "--memory=4g", "--shm-size=1g", "-v", volume + ":/opt/data", image, "gateway", "run", timeout=90)
+    wait_healthy(container)
+
+
+def wait_healthy(container):
     for _ in range(100):
         health = subprocess.run(["podman", "exec", container, "curl", "-fsS", "-o", "/dev/null",
                                  "http://127.0.0.1:8642/health"], capture_output=True, timeout=10)
@@ -69,7 +74,9 @@ login = '''import json,os,urllib.request as u
 from pathlib import Path
 r=u.Request("http://127.0.0.1:9119/auth/password-login",data=json.dumps({"provider":"basic","username":"admin","password":os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"],"next":"/"}).encode(),headers={"Content-Type":"application/json"})
 cookies=u.urlopen(r).headers.get_all("Set-Cookie")
-Path("/opt/data/acceptance-cookie").write_text("; ".join(x.split(";")[0] for x in cookies))
+cookie=Path("/opt/data/acceptance-cookie")
+cookie.write_text("; ".join(x.split(";")[0] for x in cookies))
+cookie.chmod(0o600)
 '''
 seed = '''import hashlib,inspect,json,os
 try:
@@ -139,10 +146,29 @@ for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
     with SessionDB(root/"state.db") as db:
         assert db.get_session(sid) is not None
         assert any(m.get("content")==text for m in db.get_messages(sid))
-acceptance_check="dashboard-session"
+print("profile/history/config/provider/plugin identity and choices preserved")
+'''
+verify_old_session = '''
+acceptance_check="restored-dashboard-session"
 r=u.Request("http://127.0.0.1:9119/api/config",headers={"Cookie":(home/"acceptance-cookie").read_text()})
-assert u.urlopen(r).status==200,"dashboard session identity changed"
-print("profile/history/config/plugin identity/dashboard session preserved")
+assert u.urlopen(r).status==200,"restored dashboard session changed"
+'''
+verify_new_session = '''
+acceptance_check="credential-bound-dashboard-session"
+r=u.Request("http://127.0.0.1:9119/api/config",headers={"Cookie":(home/"acceptance-candidate-cookie").read_text()})
+assert u.urlopen(r).status==200,"new dashboard session changed"
+'''
+reject_legacy_session = '''
+from urllib.error import HTTPError
+acceptance_check="legacy-dashboard-session-requires-relogin"
+r=u.Request("http://127.0.0.1:9119/api/config",headers={"Cookie":(home/"acceptance-cookie").read_text()})
+try:
+    u.urlopen(r)
+except HTTPError as error:
+    acceptance_http_status=error.code
+    assert error.code==401,"legacy session must require authentication"
+else:
+    raise AssertionError("pre-hardening dashboard cookie was accepted")
 '''
 
 try:
@@ -175,6 +201,19 @@ try:
         run("podman", "exec", containers[1], "/usr/local/bin/woow-provision", "--wait", "300", timeout=360)
         receipt["phase"] = "candidate-preservation"
         execute(containers[1], verify)
+        # 0.23.6 deliberately binds sessions to credentials and supports revocation.
+        # Preserve the native boundary: re-login with the SAME credentials, never
+        # add a legacy verifier or rotate the operator's password/signing secret.
+        receipt["phase"] = "candidate-session-transition"
+        execute(containers[1], verify + reject_legacy_session)
+        execute(containers[1], login.replace("acceptance-cookie", "acceptance-candidate-cookie"))
+        execute(containers[1], verify + verify_new_session)
+        receipt["session_transition"] = {"legacy_cookie_status": 401, "same_credentials_relogin": True}
+        receipt["phase"] = "candidate-restart"
+        run("podman", "restart", "--time", "30", containers[1], timeout=60)
+        wait_healthy(containers[1])
+        execute(containers[1], verify + verify_new_session)
+        receipt["session_transition"]["new_session_survives_restart"] = True
         receipt["phase"] = "rollback-restore"
         run("podman", "stop", "--time", "30", containers[1], timeout=60)
         run("podman", "volume", "import", volumes[1], str(archive), timeout=180)
@@ -182,7 +221,8 @@ try:
         receipt["phase"] = "rollback-provision"
         run("podman", "exec", containers[2], "/usr/local/bin/woow-provision", "--wait", "300", timeout=360)
         receipt["phase"] = "rollback-preservation"
-        execute(containers[2], verify)
+        execute(containers[2], verify + verify_old_session)
+        receipt["session_transition"]["restored_old_cookie_status"] = 200
         receipt["passed"] = True
         receipt["phase"] = "complete"
 finally:

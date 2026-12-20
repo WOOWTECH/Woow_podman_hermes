@@ -12,7 +12,9 @@ All notable changes to the WoowTech Hermes Agent deployment package.
   persistence and MCP modules. Verify install-stamp and runtime provenance.
 - Add native CI image builds, current persistence negative controls and a
   cold-backup upgrade/recovery rehearsal preserving profiles, history,
-  plugin installation identity and dashboard sessions.
+  plugin installation identity and native authentication. Core 0.23.6's
+  credential-bound Basic-auth sessions require one re-login with the existing
+  credentials; the restored old backup must still accept its original session.
 - Document native upgrade, schema rollback and separate notification/device
   acceptance in [the migration guide](docs/upgrade-0.23.6.md). Public optional
   plugins remain operator-installed and retain their reviewed provenance.

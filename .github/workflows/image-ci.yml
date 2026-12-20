@@ -77,7 +77,7 @@ jobs:
             echo 'FAIL: negative control had runtime errors'; exit 1
           fi
 
-      - name: Existing profile, history, plugin identity and dashboard session survive upgrade and restored rollback
+      - name: Existing data, native re-login and restored old session survive upgrade and rollback
         id: upgrade
         env:
           UPGRADE_RECEIPT_PATH: ${{ runner.temp }}/podman-upgrade-receipt.json

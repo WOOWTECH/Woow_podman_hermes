@@ -33,9 +33,13 @@ runtime errors.
 The upgrade rehearsal seeds synthetic main/named-profile history, config,
 provider settings, plugin installation markers and Agent Connect state. It
 stops the old container, exports a cold backup, boots the candidate on the
-same volume and checks content and the existing dashboard session. It
+same volume and checks content and the native authentication transition. Core
+0.23.6 binds Basic-auth sessions to the configured credentials and adds
+revocation; a cookie issued by 0.22.5 requires one re-login. The test requires
+the old cookie to return 401, logs in with the unchanged credentials, and
+checks that the new session and data survive a restart. It
 imports the cold backup into a separate test volume and boots the old
-image to verify recovery. The receipt names and removes only its own
+image to verify recovery, including the original pre-upgrade session. The receipt names and removes only its own
 containers and volumes. Synthetic Agent Connect state demonstrates file
 preservation; it does not prove pairing, daemon protocol compatibility or
 phone delivery.
@@ -82,11 +86,15 @@ and RetainDB memory providers. Review configured use of those features
 against the [upstream release](https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6)
 before allowing that first start. This patch runs no data migration.
 
-Recheck both health endpoints, retained dashboard login, each named
+Recheck both health endpoints, dashboard login with the existing credentials, each named
 profile's readable history, config/provider/MCP settings, plugin identity,
 uid/gid and plugin state after startup. `tests/smoke.sh` is the native
 post-upgrade check. Compare runtime version/provenance with the lock, then
 test a real model reply using the existing operator configuration.
+
+Expect one dashboard re-login when moving from core 0.22.5 to 0.23.6.
+Keep the existing password and session secret; no rotation is needed.
+The native credential-bound session and revocation checks stay enabled.
 
 If startup fails, `upgrade.sh` restores saved units. A unit rollback alone
 does not reverse a forward schema change. Stop the candidate and restore
