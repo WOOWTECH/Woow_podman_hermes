@@ -345,7 +345,7 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
 
 - **`slim`（預設）** — 釘版的上游基底，加上舊 `deploy.sh` 對執行中容器做的那些事：tmux、`hermes` CLI
   symlink、移除未用到的二進位與 skill 包、釘版的 `ddgs`、釘版並驗證校驗碼的 OfficeCLI、釘版的 superpowers
-  skills 種子；並如同 HA add-on，加入以上游雜湊檢查的套件釘版安裝的 `agent-browser`，以及兩個建置期修補：
+  skills 種子；並如同 HA add-on，加入上游已釘版內建的 Chromium／`browser_exec`，以及兩個建置期修補：
   `upstream-contract.py`（驗證原生的 dashboard 登入、MCP OAuth state／issuer 處理與無人值守 approval 路徑）與
   `scoped-prompt-gc.py`（刪除 session 時只回收該 session 參照的 system prompt，而不是所有未被參照的）。
   最後一個建置步驟會逐項驗證它們真的存在。

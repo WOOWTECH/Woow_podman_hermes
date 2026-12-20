@@ -3,7 +3,7 @@ f18327072dedafb0a2cd3a9af06811ae8531fe7bc04cfb51f8a5b1e3f7fcc923  hermes/patches
 7d9a882d3dd0a3ca157a0368531a72ad7169a7a16bb8e672c6767dd80df962fa  hermes/patches/scoped-prompt-gc.py -> container/patches/scoped-prompt-gc.py
 3729fddead993b886a1c5259b60215e200f6870478fff879db2c609849281fa4  hermes/rootfs/etc/cont-init.d/03-woow-dotenv -> container/rootfs/etc/cont-init.d/03-woow-dotenv
 3a2285275c7db53601a981fbd1699a93ac9929cfd2cd8e276dd155d226ed2054  hermes/rootfs/etc/cont-init.d/020-woow-provision -> container/rootfs/etc/cont-init.d/020-woow-provision
-a1e77b48e78ed1701fb13a6b5c8bb6f73495fd35e474fd67a5ac8e737a346330  hermes/rootfs/usr/local/bin/woow-provision -> container/rootfs/usr/local/bin/woow-provision
+c349855de8a9f0b2af0e513a3a7f2c2c58de1b9b1f32a575a9b086e06767fe31  hermes/rootfs/usr/local/bin/woow-provision -> container/rootfs/usr/local/bin/woow-provision
 caf9791169450ff09c210a8889715acf74fb9e84a496c24fee9312320a5f3fa2  hermes/rootfs/etc/s6-overlay/s6-rc.d/woow-provision/run (defaults only, merged into woow-provision)
 4b20d2a5687beb21c7bacf51b86d87736c12f52fbc57d12636f8890e60dd31ae  hermes/test/test-approval-gate.py -> tests/test-approval-gate.py
 1f0fea5c5fba280d63fba49281dc329c3f1eeff94e909d66b80f050fe8c469f6  hermes/test/test-scoped-prompt-gc.py -> tests/test-scoped-prompt-gc.py
@@ -80,3 +80,7 @@ Hermes v0.23.6 adaptations (Podman-owned, 2026-12-20):
 - upstream-version.py is new Podman-owned code, not vendored: compares install-stamp.json, the
   immutable /etc/hermes/image-provenance.json and runtime version_info to container/upstream.json.
 5055f0290cf6e7bca0912e6a9dcda717b4857417af3e29aa205722330b2b6dbe  hermes/patches/upstream-version.py -> container/patches/upstream-version.py (Podman-owned)
+
+Browser adaptation: v0.23.6 removes agent-browser; the Containerfile verifies upstream's baked
+Chromium executable as hermes and browser_exec availability. woow-provision no longer seeds the
+retired browser.backend=off selector, leaving existing user configuration intact.

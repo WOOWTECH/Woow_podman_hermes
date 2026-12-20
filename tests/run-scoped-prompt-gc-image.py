@@ -18,10 +18,31 @@ import subprocess
 import sys
 import uuid
 
-PAYLOAD = '''import logging, os, pathlib, runpy, shutil, sys
+PAYLOAD = '''import hashlib, io, json, logging, os, pathlib, runpy, shutil, sys, unittest
 logging.disable(logging.CRITICAL)
 sys.dont_write_bytecode = True
 mode = sys.argv[1]
+upstream = pathlib.Path("/opt/hermes")
+current = "persistence/sqlite/conversation/_store/sessions.py"
+if (upstream / current).exists():
+    patcher = runpy.run_path("/repo/container/patches/scoped-prompt-gc.py")
+    source_root = upstream
+    if mode == "patch":
+        source_root = pathlib.Path("/tmp/scoped-gc-overlay")
+        source_root.mkdir()
+        shutil.copytree(upstream / "persistence", source_root / "persistence", ignore=shutil.ignore_patterns("__pycache__"))
+        patcher["patch_directory"](source_root)
+        patcher["patch_directory"](source_root, check=True)
+    digest = hashlib.sha256((source_root / current).read_bytes()).hexdigest()
+    assert digest == patcher["SPECS"][current][0 if mode == "unpatched" else 1], "runtime source differs from reviewed pin"
+    sys.path.insert(0, str(upstream))
+    os.environ["HERMES_SRC"] = str(source_root)
+    namespace = runpy.run_path("/repo/tests/test-current-persistence.py")
+    result = unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromTestCase(namespace["PersistenceTests"]))
+    print(json.dumps({"lane": "current-persistence", "tests": result.testsRun,
+                      "failures": [t.id() for t,_ in result.failures], "errors": [t.id() for t,_ in result.errors],
+                      "source_sha256": digest, "passed": result.wasSuccessful()}))
+    raise SystemExit(0 if result.wasSuccessful() else 1)
 args = ["/repo/tests/test-scoped-prompt-gc.py", "--runtime-root", "/opt/hermes"]
 if mode == "patch":
     root = pathlib.Path("/tmp/scoped-gc-overlay")

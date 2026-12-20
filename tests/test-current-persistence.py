@@ -13,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, "/opt/hermes")
+sys.path.insert(0, os.environ.get("HERMES_SRC", "/opt/hermes"))
 from persistence_assembly import open_persistence, profile_scope
 from persistence.conversation.sessions import NewSession
 

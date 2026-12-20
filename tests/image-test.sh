@@ -124,7 +124,7 @@ check "B1 /opt/data belongs to uid 1000" test "$(in_c 'stat -c %u:%g /opt/data')
 # ---- B2 ------------------------------------------------------------------------------------------
 check "B2 woow-provision exits 0" podman exec "$C" /usr/local/bin/woow-provision --wait 300
 check "B2 woow-provision exits 0 again (idempotent)" podman exec "$C" /usr/local/bin/woow-provision --wait 60
-for kv in web.search_backend=ddgs web.extract_backend=parallel browser.backend=off \
+for kv in web.search_backend=ddgs web.extract_backend=parallel \
   platforms.webhook.enabled=true approvals.mode=smart approvals.cron_mode=deny approvals.unattended_mode=deny; do
   got=$(cfg "${kv%%=*}")
   check "B2 ${kv%%=*} is ${kv#*=} (got $got)" test "$got" = "${kv#*=}"

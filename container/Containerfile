@@ -59,16 +59,12 @@ RUN curl -fsSL --retry 5 -o /usr/local/bin/officecli \
 # flow, so the old iss-callback / iss-permissive patches are dropped and the MCP SDK's issuer check
 # is kept. upstream-contract.py proves the native flow (state and issuer) on this exact base.
 
-# The browser tool: agent-browser through upstream's hash-checked package manager pin. Its payload
-# installs into HERMES_HOME, so point that at a build-only store outside the /opt/data volume, make it
-# world-readable (the runtime UID is remapped at boot) and run it once as the hermes user.
-RUN export HERMES_HOME=/opt/woow/browser-home \
- && python3 -c 'from pm import ensure; ensure("agent-browser", explicit=True)' \
- && ln -sf "$(python3 -c 'from pm import installed_package; print(installed_package("agent-browser").binary)')" /usr/local/bin/agent-browser \
- && chmod 0755 /opt/woow/browser-home \
- && chmod -R a+rX /opt/woow/browser-home/tools \
- && /command/s6-setuidgid hermes /usr/local/bin/agent-browser --version \
- && test "$(readlink -f /usr/local/bin/agent-browser | cut -d/ -f2-3)" = opt/woow
+# v0.23.6 replaces agent-browser with browser_exec and already bakes the
+# hash-pinned Chromium into the image. Prove that native browser as the runtime user.
+RUN BROWSER="$(cat /etc/hermes/chromium-executable-path)" \
+ && test -x "$BROWSER" \
+ && /command/s6-setuidgid hermes "$BROWSER" --version \
+ && python3 -c 'from tools.browser_use_cli import browser_exec_available; assert browser_exec_available()'
 
 # Own patches to upstream code (patches/PROVENANCE). Each exits non-zero when its anchor or its
 # reviewed source hash does not match, so a base bump that moves the code fails the build.
@@ -76,7 +72,8 @@ RUN export HERMES_HOME=/opt/woow/browser-home \
 #   scoped-prompt-gc.py   deleting a session reclaims only the prompts that session referenced
 COPY patches/ /tmp/woow-patches/
 COPY upstream.json /opt/woow/upstream.json
-RUN python3 /tmp/woow-patches/upstream-version.py \
+COPY patches/upstream-version.py /opt/woow/verify-upstream.py
+RUN python3 /opt/woow/verify-upstream.py \
  && python3 /tmp/woow-patches/upstream-contract.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py --check \
@@ -155,7 +152,8 @@ LABEL org.opencontainers.image.title="Woow Hermes Agent" \
 
 # Build-time proof of every deploy.sh step that moved into the image, and of the v0.22.5 contracts
 # the dropped patches relied on.
-RUN command -v tmux officecli agent-browser \
+RUN command -v tmux officecli \
+ && test -s /etc/hermes/chromium-executable-path \
  && test -x /usr/local/bin/hermes \
  && test ! -L /opt/hermes/.venv/bin/hermes \
  && test "$(stat -c %u:%a /opt/hermes/.venv/bin/hermes)" = 0:555 \

@@ -390,7 +390,7 @@ is fed from was tested).
 - **`slim` (default)** — the pinned upstream base plus what `deploy.sh` used to do to the running
   container: tmux, the `hermes` CLI symlink, the removal of unused binaries and skill packs, `ddgs`
   (pinned), OfficeCLI (pinned and checksummed) and the pinned superpowers skills seed; plus, as in the
-  HA add-on, `agent-browser` from upstream's hash-checked package pin and two build-time patches:
+  HA add-on, the upstream image's pinned Chromium and native `browser_exec`, plus build-time contracts:
   `upstream-contract.py` (proves the native dashboard login and MCP OAuth state/issuer handling and the
   unattended approval path) and `scoped-prompt-gc.py` (deleting a session reclaims only the system
   prompts that session referenced, not every unreferenced one). The last build step asserts that each

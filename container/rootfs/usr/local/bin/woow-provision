@@ -62,7 +62,6 @@ set_default platforms.webhook.extra.port "${WEBHOOK_PORT:-8644}"
 # parallel extracts; keyless firecrawl search is refused.
 set_default web.search_backend ddgs
 set_default web.extract_backend parallel
-# Unset means the browser-use CLI, which needs a running Chrome. "off" is the built-in
-# agent-browser, driving the image's Chromium through AGENT_BROWSER_EXECUTABLE_PATH (set by
-# upstream's stage2).
-set_default browser.backend off
+# v0.23.6 uses native browser_exec with the baked Chromium. The former
+# browser.backend=off selected agent-browser, which upstream removed. Preserve
+# existing user config, but do not seed that obsolete selector on fresh data.
