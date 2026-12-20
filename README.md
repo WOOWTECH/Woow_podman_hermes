@@ -231,9 +231,9 @@ access policy in front of the tunnel.
 
 ### Agent Connect (Paseo protocol)
 
-The image carries the Paseo host adapter from the HA add-on (`container/vendor/paseo`, the reviewed
+The image carries the canonical Paseo host adapter (`container/vendor/paseo`, the reviewed
 `host/` directory of [hermes-paseo-plugin](https://github.com/WOOWTECH/hermes-paseo-plugin)
-`0.1.5-rc.3`, hashes in `PROVENANCE.json`). It lets an enabled Paseo plugin reload the dashboard and
+`0.1.5-rc.4`, hashes in `PROVENANCE.json`). It preserves the native Hermes 0.23.6 module launcher and PM bootstrap, and lets an enabled Paseo plugin reload the dashboard and
 stop its daemon before the plugin is disabled or removed. The plugin itself is **not** bundled: you
 install it from the dashboard, and nothing is installed or enabled by an upgrade.
 
@@ -252,35 +252,24 @@ Steps after `install.sh` (or `upgrade.sh`):
 1. Open the dashboard **from the public URL** (or from `HERMES_PASEO_EXTRA_ORIGIN`) and log in.
 2. **Plugins** → *Git URL or owner/repo*: `WOOWTECH/hermes-paseo-plugin`. Install and enable only after
    reviewing the source and permissions prompt. For a reproducible **new install**, use the released
-   `0.1.5-rc.3` commit (full SHA, not a tag) as the Hermes service user:
+   `0.1.5-rc.4` commit (full SHA, not a tag) as the Hermes service user:
 
    ```bash
    podman exec --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data --workdir /opt/data \
      hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin \
-     --ref 7b9c88d032672f688c88df222e384ce3bc1af2f2 --enable
+     --ref 1636226611225372090017deb583e4c3c9607bc8 --enable
    ```
 
-   On Hermes 0.22.5, running that install command again does **not** update an existing checkout: it
-   returns `already_installed`. To update without replacing the checkout, first stop Agent Connect with
-   `/paseo stop`, require a clean tracked tree, then fast-forward it to the reviewed commit:
+   For an existing checkout, use the [staged rc4 update procedure](docs/agent-connect-rc4.md).
+   It checks the canonical host/runtime pair, prepares the new runtime from private staged source
+   **before stopping** the old daemon, and fast-forwards the same clean checkout after success.
+   Preserve state, pairing, selected target, existing admission/ledger controls and r3/r2 rollback
+   releases. Keep paused/disabled choices; do not use `plugins install --force` or bypass admission.
+   The exact rc4 runtime is `0.11.2-r4-6ed7631fdc1b`, retaining Paseo CLI/server `0.11.2`.
+   Runtime `0.17.4` remains incompatible with Hermes.
 
-   ```bash
-   podman exec --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data \
-     --workdir /opt/data/plugins/hermes-paseo hermes-agent sh -euc '
-       test -z "$(git status --porcelain --untracked-files=no)"
-       git fetch origin 7b9c88d032672f688c88df222e384ce3bc1af2f2
-       git merge --ff-only FETCH_HEAD
-       test "$(git rev-parse HEAD)" = 7b9c88d032672f688c88df222e384ce3bc1af2f2
-     '
-   ```
-
-   Then reload the Dashboard from Agent Connect and re-enable/start it if needed. Do not use
-   `plugins install --force`: that replaces the checkout and intentionally invalidates installation-bound
-   state. The source is public, so no GitHub token is needed. This release keeps Paseo runtime
-   `0.11.2-r3-523d451cc096`; do not substitute runtime `0.17.4`, which is incompatible with Hermes.
 3. Open **Agent Connect**. The first start downloads the Paseo runtime; wait until the page says it is running.
-   Hermes v0.22.5 loads a new plugin's backend on first use, so **Reload dashboard** is only needed
-   when the page keeps saying the plugin API is not loaded.
+   Reload Dashboard after updating an existing plugin so its backend loads the reviewed source.
 4. Generate the pairing link, **Open Agent Connect**, and **Connect** in the official Paseo app. The pairing link
    grants access: do not post it anywhere. On a new device add a project first
    (**Add project → New directory**, parent `/opt/data`).

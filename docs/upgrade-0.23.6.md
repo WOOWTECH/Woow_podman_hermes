@@ -1,8 +1,11 @@
 # Hermes 0.23.6 Podman candidate and native upgrade
 
-The proposed package is `v0.23.6-quadlet`; its locally built image is
-`localhost/woow-hermes-agent:v0.23.6-woow1`. The previous package
-`v0.23.4-quadlet` still used core `v0.22.5-woow4`. Package and core versions
+This follow-up proposes package `v0.23.6-quadlet.1` and local image
+`localhost/woow-hermes-agent:v0.23.6-woow2`, with canonical Agent Connect rc4
+host bytes. [Agent Connect preparation and rollback](agent-connect-rc4.md)
+cover the optional plugin separately. The released `v0.23.6-quadlet` image
+`v0.23.6-woow1` uses the same core 0.23.6; its assets remain unchanged.
+The earlier `v0.23.4-quadlet` used core `v0.22.5-woow4`. Package and core versions
 are separate. This change prepares a candidate; it does not publish an image
 or upgrade a running service.
 
@@ -24,7 +27,7 @@ The retired agent-browser package is replaced by upstream's baked Chromium and n
 Require `quadlet-ci`, `repo-checks`, `scripts-ci`, Repo Guard and
 `image-ci / candidate-and-upgrade` for the reviewed source head. The image
 job builds the exact previous source at
-`f42e053be5ea94f863c87c7efc0115701a5c4be7`, builds the candidate with the
+`e8173d35d4c8423ad097c0baa1817d54d80a7484`, builds the candidate with the
 native launcher, boots fresh data, and checks login, origin handling,
 provisioning, API authentication and current persistence behavior. An
 unpatched official image must fail the scoped-GC regressions without
@@ -33,11 +36,12 @@ runtime errors.
 The upgrade rehearsal seeds synthetic main/named-profile history, config,
 provider settings, plugin installation markers and Agent Connect state. It
 stops the old container, exports a cold backup, boots the candidate on the
-same volume and checks content and the native authentication transition. Core
+same volume and checks content and preserved existing sessions for woow1→woow2.
+The core and credential binding remain unchanged for this follow-up. Historically, core
 0.23.6 binds Basic-auth sessions to the configured credentials and adds
-revocation; a cookie issued by 0.22.5 requires one re-login. The test requires
-the old cookie to return 401, logs in with the unchanged credentials, and
-checks that the new session and data survive a restart. It
+revocation; a cookie issued by 0.22.5 requires one re-login. The retained optional credential-transition lane covers that older core boundary;
+the current same-core rehearsal requires the original cookie to return 200,
+logs in with unchanged credentials and checks the new session/data after restart. It
 imports the cold backup into a separate test volume and boots the old
 image to verify recovery, including the original pre-upgrade session. The receipt names and removes only its own
 containers and volumes. Synthetic Agent Connect state demonstrates file

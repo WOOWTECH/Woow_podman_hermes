@@ -15,12 +15,14 @@ import uuid
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--old", required=True)
 parser.add_argument("--new", required=True)
+parser.add_argument("--session-policy", choices=("preserve", "credential-bound"), default="preserve")
 args = parser.parse_args()
 prefix = "hermes-upgrade-" + uuid.uuid4().hex[:12]
 volumes = [prefix + "-data", prefix + "-restore"]
 containers = [prefix + "-old", prefix + "-new", prefix + "-restored"]
 receipt = {"prefix": prefix, "old": args.old, "new": args.new,
-           "containers": containers, "volumes": volumes, "passed": False, "cleaned": False}
+           "containers": containers, "volumes": volumes, "session_policy": args.session_policy,
+           "passed": False, "cleaned": False}
 
 
 def run(*command, **kwargs):
@@ -78,7 +80,7 @@ cookie=Path("/opt/data/acceptance-cookie")
 cookie.write_text("; ".join(x.split(";")[0] for x in cookies))
 cookie.chmod(0o600)
 '''
-seed = '''import hashlib,inspect,json,os
+seed = '''import hashlib,inspect,json,os,subprocess
 try:
     import hermes_yaml as yaml
 except ImportError:
@@ -96,6 +98,15 @@ with SessionDB(profile/"state.db") as db:
     db.create_session("profile-history",source="cli")
     db.append_message("profile-history","user","preserved profile history")
 for root in (home,profile):
+    # woow1 already installs Mobile on fresh data. Model an actual user removal
+    # before seeding the preserved choices; the former 0.22.5 baseline lacked it.
+    acceptance_check="seed-normal-mobile-removal"
+    mobile=root/"plugins/hermes-mobile-app-connector"
+    if mobile.exists():
+        removal_env=dict(os.environ,HOME=str(home),HERMES_HOME=str(root))
+        subprocess.run(["/opt/hermes/.venv/bin/hermes","plugins","remove","hermes-mobile-app-connector"],
+                       env=removal_env,check=True,capture_output=True,text=True,timeout=60)
+    assert not mobile.exists(),"fixture did not remove Mobile"
     config=root/"config.yaml"
     value=yaml.safe_load(config.read_text()) or {}
     value.setdefault("approvals",{})["mode"]="manual"
@@ -134,13 +145,18 @@ for name,digest in snapshot.items():
     assert hashlib.sha256((home/name).read_bytes()).hexdigest()==digest,"preservation failed: "+name
 for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
                       (Path((home/"acceptance-profile-path").read_text()),"profile-history","preserved profile history")):
-    acceptance_check="configuration:"+sid
     config=yaml.safe_load((root/"config.yaml").read_text())
+    acceptance_check="approval-mode:"+sid
     assert config["approvals"]["mode"]=="manual"
+    acceptance_check="search-backend:"+sid
     assert config["web"]["search_backend"]=="ddgs"
+    acceptance_check="disabled-plugins:"+sid
     assert config["plugins"]["disabled"]==["disk-cleanup","hermes-paseo","hermes-mobile-app-connector"]
+    acceptance_check="enabled-plugins:"+sid
     assert config["plugins"]["enabled"]==["security-guidance"]
+    acceptance_check="mobile-installation-ledger:"+sid
     assert "hermes-mobile-app-connector" in config["_default_plugins_installed"]
+    acceptance_check="removed-mobile-stays-removed:"+sid
     assert not (root/"plugins/hermes-mobile-app-connector").exists(),"removed Mobile connector was reinstalled"
     acceptance_check="history:"+sid
     with SessionDB(root/"state.db") as db:
@@ -191,6 +207,8 @@ try:
         receipt["phase"] = "old-login-and-seed"
         execute(containers[0], login)
         execute(containers[0], seed)
+        receipt["phase"] = "old-seed-verification"
+        execute(containers[0], verify + verify_old_session)
         receipt["phase"] = "cold-backup"
         run("podman", "stop", "--time", "30", containers[0], timeout=60)
         archive = Path(temporary) / "cold-backup.tar"
@@ -205,10 +223,11 @@ try:
         # Preserve the native boundary: re-login with the SAME credentials, never
         # add a legacy verifier or rotate the operator's password/signing secret.
         receipt["phase"] = "candidate-session-transition"
-        execute(containers[1], verify + reject_legacy_session)
+        execute(containers[1], verify + (reject_legacy_session if args.session_policy == "credential-bound" else verify_old_session))
         execute(containers[1], login.replace("acceptance-cookie", "acceptance-candidate-cookie"))
         execute(containers[1], verify + verify_new_session)
-        receipt["session_transition"] = {"legacy_cookie_status": 401, "same_credentials_relogin": True}
+        receipt["session_transition"] = {"prior_cookie_status": 401 if args.session_policy == "credential-bound" else 200,
+                                         "same_credentials_relogin": True}
         receipt["phase"] = "candidate-restart"
         run("podman", "restart", "--time", "30", containers[1], timeout=60)
         wait_healthy(containers[1])

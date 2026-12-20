@@ -2,9 +2,19 @@
 
 All notable changes to the WoowTech Hermes Agent deployment package.
 
-## [Unreleased]
+## [Unreleased] — v0.23.6-quadlet.1
 
-## [Unreleased] — Hermes 0.23.6 candidate
+- Propose local image `v0.23.6-woow2`; core 0.23.6 commit and official base digest stay unchanged.
+- Adopt all four canonical Agent Connect rc4 host files from
+  `1636226611225372090017deb583e4c3c9607bc8`, including native module forwarding
+  and PM bootstrap before Dashboard dependencies. No custom host-code diff.
+- Pin both operator guides to rc4/runtime `0.11.2-r4-6ed7631fdc1b` and document/test
+  preparation from staged source before stop, preserving the existing checkout,
+  identity, admission enforcement and r3/r2 rollback data.
+- Add native launcher red/green image controls and rehearse released woow1 to
+  woow2 upgrade/restart/cold-restore with sessions preserved.
+
+## [0.23.6-quadlet] - 2026-12-20
 
 - Propose package `v0.23.6-quadlet` and image `v0.23.6-woow1`, using the
   digest-pinned official core at `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.

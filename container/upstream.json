@@ -4,7 +4,7 @@
   "project_version": "0.0.0",
   "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
   "image": "docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b",
-  "image_version": "v0.23.6-woow1",
+  "image_version": "v0.23.6-woow2",
   "platform": "linux/amd64",
   "source_sha256": {
     "persistence/sqlite/conversation/_store/sessions.py": "aadcabfa76108df3f9917df11e2e6a28e2cbb257a21afd6e76f5b05dbe6f7a8a",
