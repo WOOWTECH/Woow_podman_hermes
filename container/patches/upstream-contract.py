@@ -10,6 +10,7 @@ import importlib.util
 from pathlib import Path
 import sys
 from types import SimpleNamespace
+from html.parser import HTMLParser
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--root", type=Path, default=Path("/opt/hermes"))
@@ -32,10 +33,26 @@ try:
     assert f'data-prefix="{prefix}"' in rendered
     assert "fetch(prefix + '/auth/password-login'" in rendered
     assert f'href="{prefix}/auth/login?provider=oauth"' in rendered
-    assert f"url('{prefix}/fonts/" in rendered
     assert "window.location.assign((data && data.next) || (prefix + '/'))" in rendered
     bare = login_page.render_login_html()
     assert 'href="/auth/login?provider=oauth"' in bare
+    # v0.23.6 uses absolute font stylesheets; subpath rewriting must leave
+    # these external assets unchanged while the auth actions keep the prefix.
+    class Stylesheets(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.hrefs = []
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "link" and attrs.get("rel") == "stylesheet":
+                self.hrefs.append(attrs.get("href"))
+
+    prefixed_assets, bare_assets = Stylesheets(), Stylesheets()
+    prefixed_assets.feed(rendered)
+    bare_assets.feed(bare)
+    assert prefixed_assets.hrefs == bare_assets.hrefs and bare_assets.hrefs
+    assert all(href.startswith("https://") for href in bare_assets.hrefs)
 finally:
     login_page.list_session_providers = original
     login_page.list_interactive_providers = original_interactive

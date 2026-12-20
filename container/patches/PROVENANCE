@@ -1,5 +1,5 @@
 Vendored from https://github.com/WOOWTECH/Woow_ha_hermes_add_on @ d4cde4580840ae9b6e3d928427130190484223aa
-f18327072dedafb0a2cd3a9af06811ae8531fe7bc04cfb51f8a5b1e3f7fcc923  hermes/patches/upstream-contract.py -> container/patches/upstream-contract.py
+c0101dff18144e9fbbd42bae0e49e4ce2e811649c679bcaa6e42e6ca10386b1e  hermes/patches/upstream-contract.py -> container/patches/upstream-contract.py
 7d9a882d3dd0a3ca157a0368531a72ad7169a7a16bb8e672c6767dd80df962fa  hermes/patches/scoped-prompt-gc.py -> container/patches/scoped-prompt-gc.py
 3729fddead993b886a1c5259b60215e200f6870478fff879db2c609849281fa4  hermes/rootfs/etc/cont-init.d/03-woow-dotenv -> container/rootfs/etc/cont-init.d/03-woow-dotenv
 3a2285275c7db53601a981fbd1699a93ac9929cfd2cd8e276dd155d226ed2054  hermes/rootfs/etc/cont-init.d/020-woow-provision -> container/rootfs/etc/cont-init.d/020-woow-provision
@@ -88,3 +88,6 @@ retired browser.backend=off selector, leaving existing user configuration intact
 Official image provenance nuance: pyproject.toml and marker.version are 0.0.0; the install
 stamp (baseVersion/displayVersion) and runtime version_info authoritatively name 0.23.6.
 The verifier checks each field against its own immutable pin and checks all commit channels.
+
+Login contract: upstream now serves absolute HTTPS font stylesheets, not /fonts assets.
+Check that prefixing preserves those URLs and still prefixes auth links/actions.
