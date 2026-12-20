@@ -15,12 +15,14 @@ import uuid
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--old", required=True)
 parser.add_argument("--new", required=True)
+parser.add_argument("--session-policy", choices=("preserve", "credential-bound"), default="preserve")
 args = parser.parse_args()
 prefix = "hermes-upgrade-" + uuid.uuid4().hex[:12]
 volumes = [prefix + "-data", prefix + "-restore"]
 containers = [prefix + "-old", prefix + "-new", prefix + "-restored"]
 receipt = {"prefix": prefix, "old": args.old, "new": args.new,
-           "containers": containers, "volumes": volumes, "passed": False, "cleaned": False}
+           "containers": containers, "volumes": volumes, "session_policy": args.session_policy,
+           "passed": False, "cleaned": False}
 
 
 def run(*command, **kwargs):
@@ -205,10 +207,11 @@ try:
         # Preserve the native boundary: re-login with the SAME credentials, never
         # add a legacy verifier or rotate the operator's password/signing secret.
         receipt["phase"] = "candidate-session-transition"
-        execute(containers[1], verify + reject_legacy_session)
+        execute(containers[1], verify + (reject_legacy_session if args.session_policy == "credential-bound" else verify_old_session))
         execute(containers[1], login.replace("acceptance-cookie", "acceptance-candidate-cookie"))
         execute(containers[1], verify + verify_new_session)
-        receipt["session_transition"] = {"legacy_cookie_status": 401, "same_credentials_relogin": True}
+        receipt["session_transition"] = {"prior_cookie_status": 401 if args.session_policy == "credential-bound" else 200,
+                                         "same_credentials_relogin": True}
         receipt["phase"] = "candidate-restart"
         run("podman", "restart", "--time", "30", containers[1], timeout=60)
         wait_healthy(containers[1])

@@ -28,21 +28,42 @@ jobs:
       - name: Build exact previous release for the upgrade rehearsal
         run: |
           mkdir -p "$RUNNER_TEMP/hermes-previous"
-          git archive f42e053be5ea94f863c87c7efc0115701a5c4be7 container | tar -x -C "$RUNNER_TEMP/hermes-previous"
+          git archive e8173d35d4c8423ad097c0baa1817d54d80a7484 container | tar -x -C "$RUNNER_TEMP/hermes-previous"
           podman build --format=docker --target slim \
-            --build-arg WOOW_IMAGE_VERSION=v0.22.5-woow4 \
-            -t localhost/woow-hermes-agent:v0.22.5-woow4 \
+            --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow1 \
+            --build-arg WOOW_SOURCE_REVISION=e8173d35d4c8423ad097c0baa1817d54d80a7484 \
+            -t localhost/woow-hermes-agent:v0.23.6-woow1 \
             -f "$RUNNER_TEMP/hermes-previous/container/Containerfile" "$RUNNER_TEMP/hermes-previous/container"
+
+      - name: Released woow1 detects the missing native launcher contracts
+        id: launcher_negative
+        run: |
+          podman run --rm --network none --read-only --cap-drop ALL --user 1000:1000 \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$PWD/tests:/t:ro" \
+            -v "$PWD/tests/fixtures/paseo-launcher/sitecustomize.py:/opt/hermes/sitecustomize.py:ro" \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow1 \
+            /t/test-paseo-launcher.py --legacy-negative-control | tee "$RUNNER_TEMP/podman-launcher-negative.json"
 
       - name: Build candidate through the native launcher
         id: build
         run: scripts/build-image.sh --target slim
 
+      - name: Canonical rc4 native module forwarding and Dashboard PM bootstrap
+        id: launcher
+        run: |
+          podman run --rm --network none --read-only --cap-drop ALL --user 1000:1000 \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$PWD/tests:/t:ro" \
+            -v "$PWD/tests/fixtures/paseo-launcher/sitecustomize.py:/opt/hermes/sitecustomize.py:ro" \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow2 \
+            /t/test-paseo-launcher.py | tee "$RUNNER_TEMP/podman-launcher.json"
+
       - name: Upstream provenance matches the exact core release
         id: provenance
         run: |
           podman run --rm --network none -v "$PWD:/repo:ro" \
-            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow1 \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow2 \
             /repo/container/patches/upstream-version.py
 
       - name: Record built image identity without runtime credentials
@@ -77,13 +98,21 @@ jobs:
             echo 'FAIL: negative control had runtime errors'; exit 1
           fi
 
+      - name: Normal rc4 runtime preparation, source update, audit and canonical retention fixtures
+        id: runtime
+        env:
+          PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc4-runtime.json
+        run: |
+          python3 tests/paseo-runtime-image.py --old localhost/woow-hermes-agent:v0.23.6-woow1 \
+            --new localhost/woow-hermes-agent:v0.23.6-woow2
+
       - name: Existing data, native re-login and restored old session survive upgrade and rollback
         id: upgrade
         env:
           UPGRADE_RECEIPT_PATH: ${{ runner.temp }}/podman-upgrade-receipt.json
         run: |
-          python3 tests/upgrade-image.py --old localhost/woow-hermes-agent:v0.22.5-woow4 \
-            --new localhost/woow-hermes-agent:v0.23.6-woow1
+          python3 tests/upgrade-image.py --old localhost/woow-hermes-agent:v0.23.6-woow1 \
+            --new localhost/woow-hermes-agent:v0.23.6-woow2 --session-policy preserve
 
       - name: Candidate boot, provisioning, auth and host adapter contracts
         id: fresh
@@ -95,6 +124,9 @@ jobs:
         if: always()
         env:
           BUILD_OUTCOME: ${{ steps.build.outcome }}
+          LAUNCHER_OUTCOME: ${{ steps.launcher.outcome }}
+          RUNTIME_OUTCOME: ${{ steps.runtime.outcome }}
+          LAUNCHER_NEGATIVE_OUTCOME: ${{ steps.launcher_negative.outcome }}
           FRESH_OUTCOME: ${{ steps.fresh.outcome }}
           PROVENANCE_OUTCOME: ${{ steps.provenance.outcome }}
           NEGATIVE_OUTCOME: ${{ steps.negative.outcome }}
@@ -103,7 +135,7 @@ jobs:
           python3 - <<'PY'
           import json, os, pathlib, subprocess
           outcomes = {name.lower(): os.environ[name + '_OUTCOME']
-              for name in ('BUILD', 'FRESH', 'PROVENANCE', 'NEGATIVE', 'UPGRADE')}
+              for name in ('BUILD', 'LAUNCHER', 'LAUNCHER_NEGATIVE', 'RUNTIME', 'FRESH', 'PROVENANCE', 'NEGATIVE', 'UPGRADE')}
           receipt = {'source_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
               'run_id': os.environ['GITHUB_RUN_ID'], 'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
               'outcomes': outcomes, 'acceptance_passed': all(x == 'success' for x in outcomes.values()),
@@ -120,3 +152,6 @@ jobs:
             ${{ runner.temp }}/podman-image-receipt.json
             ${{ runner.temp }}/podman-image-acceptance.json
             ${{ runner.temp }}/podman-upgrade-receipt.json
+            ${{ runner.temp }}/podman-launcher.json
+            ${{ runner.temp }}/podman-launcher-negative.json
+            ${{ runner.temp }}/podman-rc4-runtime.json

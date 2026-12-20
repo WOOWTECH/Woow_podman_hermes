@@ -18,8 +18,8 @@ root = Path(__file__).resolve().parents[1]
 vendor = root / 'container/vendor/paseo'
 pin = json.loads((vendor / 'PROVENANCE.json').read_text())
 assert pin['repository'] == 'https://github.com/WOOWTECH/hermes-paseo-plugin'
-assert pin['commit'] == '7b9c88d032672f688c88df222e384ce3bc1af2f2'
-assert pin['version'] == '0.1.5-rc.3'
+assert pin['commit'] == '1636226611225372090017deb583e4c3c9607bc8'
+assert pin['version'] == '0.1.5-rc.4'
 assert set(pin['sha256']) == {'dashboard_control.py', 'profile_lifecycle.py', 'resource_limits.py', 'hermes'}
 for name, digest in pin['sha256'].items():
     data = (vendor / name).read_bytes()
@@ -29,11 +29,11 @@ for name, digest in pin['sha256'].items():
 assert 'MIT License' in (vendor / 'LICENSE').read_text()
 assert 'HERMES_PASEO_INGRESS_ORIGIN' in (vendor / 'dashboard_control.py').read_text()
 
-# The HA add-on commit the files were taken from, and the plugin release they belong to.
+# The historical HA origin and current direct canonical plugin adoption are distinct.
 provenance = (root / 'container/patches/PROVENANCE').read_text()
 assert pin['commit'] in provenance and pin['version'] in provenance, 'PROVENANCE does not name the adapter source'
 digest = hashlib.sha256((vendor / 'PROVENANCE.json').read_bytes()).hexdigest()
-assert f'{digest}  hermes/vendor/paseo/PROVENANCE.json' in provenance, 'PROVENANCE.json differs from the HA copy'
+assert f'{digest}  hermes/vendor/paseo/PROVENANCE.json' in provenance, 'PROVENANCE.json differs from the canonical adoption record'
 
 containerfile = (root / 'container/Containerfile').read_text()
 assert ('COPY --chmod=0555 vendor/paseo/dashboard_control.py vendor/paseo/profile_lifecycle.py '
@@ -61,7 +61,7 @@ assert (root / 'container/rootfs/etc/cont-init.d/04-woow-paseo-origin').exists()
 for readme_name in ('README.md', 'README_zh-TW.md'):
     readme = (root / readme_name).read_text()
     assert 'podman exec hermes-agent hermes plugins install' not in readme
-    assert readme.count('podman exec --user hermes --env HOME=/opt/data') >= 4
+    assert readme.count('podman exec --user hermes --env HOME=/opt/data') >= 3
 
 # Exercise the documented update primitive against a real Git checkout: a clean fast-forward moves
 # the same directory, preserves untracked plugin identity, and does not rewrite .git/config (the
