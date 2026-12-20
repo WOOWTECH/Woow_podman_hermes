@@ -87,7 +87,8 @@ def inside(phase):
     # This is owned CI source; it changes no tracked bytes or runtime receipt.
     (plugin / "runtime/node_modules").symlink_to(prepared / "node_modules", target_is_directory=True)
     run("canonical real locked-runtime smoke", "node", str(plugin / "tests/locked-runtime-smoke.mjs"), timeout=120)
-    fixtures = run("canonical preparation/control/retention fixtures", "node", "--test", str(plugin / "tests/runtime.test.mjs"), timeout=240)
+    fixtures = run("canonical preparation/control/retention fixtures", "node", "--test", "--test-reporter=tap",
+                   str(plugin / "tests/runtime.test.mjs"), timeout=240)
     passed = re.search(r"# pass (\d+)", fixtures)
     failed = re.search(r"# fail (\d+)", fixtures)
     assert passed and failed and int(failed.group(1)) == 0
