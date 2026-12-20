@@ -38,12 +38,6 @@ jobs:
         id: build
         run: scripts/build-image.sh --target slim
 
-      - name: Candidate boot, provisioning, auth and host adapter contracts
-        id: fresh
-        env:
-          IMAGE_TEST_PREFIX: hermes-ci-${{ github.run_id }}-${{ github.run_attempt }}
-        run: tests/image-test.sh
-
       - name: Upstream provenance matches the exact core release
         id: provenance
         run: |
@@ -90,6 +84,12 @@ jobs:
         run: |
           python3 tests/upgrade-image.py --old localhost/woow-hermes-agent:v0.22.5-woow4 \
             --new localhost/woow-hermes-agent:v0.23.6-woow1
+
+      - name: Candidate boot, provisioning, auth and host adapter contracts
+        id: fresh
+        env:
+          IMAGE_TEST_PREFIX: hermes-ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: tests/image-test.sh
 
       - name: Record acceptance outcomes for this exact source head
         if: always()

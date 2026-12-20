@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import tempfile
+import textwrap
 import time
 import uuid
 
@@ -25,12 +26,27 @@ receipt = {"prefix": prefix, "old": args.old, "new": args.new,
 def run(*command, **kwargs):
     result = subprocess.run(command, capture_output=True, text=True, **kwargs)
     if result.returncode:
+        for line in result.stdout.splitlines():
+            try:
+                diagnostic = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(diagnostic, dict) and set(diagnostic) == {"acceptance_check_failure"}:
+                receipt["verification_error"] = diagnostic["acceptance_check_failure"]
         # Runtime output can include credentials; expose only the executable and status.
         raise RuntimeError(f"{command[0]} failed with status {result.returncode}")
     return result.stdout.strip()
 
 
 def execute(container, source):
+    # Report only our checkpoint and exception class, never runtime stderr/values.
+    source = "import json\ntry:\n" + textwrap.indent(source, "    ") + '''
+except Exception as error:
+    print(json.dumps({"acceptance_check_failure": {
+        "check": globals().get("acceptance_check", "initialization"),
+        "error_type": type(error).__name__}}))
+    raise SystemExit(1)
+'''
     return run("podman", "exec", "-i", "--user", "hermes", "--env", "HOME=/opt/data",
                container, "/opt/hermes/.venv/bin/python", "-", input=source, timeout=90)
 
@@ -96,7 +112,8 @@ snapshot={str(p.relative_to(home)):hashlib.sha256(p.read_bytes()).hexdigest() fo
 (home/"acceptance-snapshot.json").write_text(json.dumps(snapshot))
 (home/"acceptance-profile-path").write_text(str(profile))
 '''
-verify = '''import hashlib,json,urllib.request as u
+verify = '''acceptance_check="imports"
+import hashlib,json,urllib.request as u
 try:
     import hermes_yaml as yaml
 except ImportError:
@@ -106,9 +123,11 @@ from hermes_state import SessionDB
 home=Path("/opt/data")
 snapshot=json.loads((home/"acceptance-snapshot.json").read_text())
 for name,digest in snapshot.items():
+    acceptance_check="file-preservation:"+name
     assert hashlib.sha256((home/name).read_bytes()).hexdigest()==digest,"preservation failed: "+name
 for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
                       (Path((home/"acceptance-profile-path").read_text()),"profile-history","preserved profile history")):
+    acceptance_check="configuration:"+sid
     config=yaml.safe_load((root/"config.yaml").read_text())
     assert config["approvals"]["mode"]=="manual"
     assert config["web"]["search_backend"]=="ddgs"
@@ -116,9 +135,11 @@ for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
     assert config["plugins"]["enabled"]==["security-guidance"]
     assert "hermes-mobile-app-connector" in config["_default_plugins_installed"]
     assert not (root/"plugins/hermes-mobile-app-connector").exists(),"removed Mobile connector was reinstalled"
+    acceptance_check="history:"+sid
     with SessionDB(root/"state.db") as db:
         assert db.get_session(sid) is not None
         assert any(m.get("content")==text for m in db.get_messages(sid))
+acceptance_check="dashboard-session"
 r=u.Request("http://127.0.0.1:9119/api/config",headers={"Cookie":(home/"acceptance-cookie").read_text()})
 assert u.urlopen(r).status==200,"dashboard session identity changed"
 print("profile/history/config/plugin identity/dashboard session preserved")
