@@ -13,6 +13,9 @@ All notable changes to the WoowTech Hermes Agent deployment package.
   identity, admission enforcement and r3/r2 rollback data.
 - Add native launcher red/green image controls and rehearse released woow1 to
   woow2 upgrade/restart/cold-restore with sessions preserved.
+- Docs: the READMEs and unit comments that still described v0.22.5 behaviour (dashboard
+  `Host` acceptance, `HERMES_DASHBOARD_INSECURE`/`_TUI`, the default uid, the MCP OAuth
+  issuer check) now describe Hermes 0.23.6, checked against upstream `a6d60eda`.
 
 ## [0.23.6-quadlet] - 2026-12-20
 

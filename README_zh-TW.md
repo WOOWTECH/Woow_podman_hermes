@@ -195,7 +195,7 @@ tunnel 或其他 HTTPS 反向代理時，填它的 `https://` Origin，例如 `h
 主機使用純 `http`，或不是精確 Origin（路徑前綴可用於 OAuth，但 Paseo 不行）時會發出警告。
 
 公開網址設成 HTTPS Origin 後，本機 loopback 的 dashboard 仍可使用（`tests/image-test.sh` P4）：dashboard 在容器
-內綁定 `0.0.0.0`，因此 v0.22.5 接受任何 `Host`；cookie 依每個請求本身的協定設定，與公開網址無關；登入也沒有
+內綁定 `0.0.0.0`，因此 Hermes 0.23.6 接受任何 `Host`；cookie 依每個請求本身的協定設定，與公開網址無關；登入也沒有
 Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://hermes.example.com` 都能登入，兩者是各自
 獨立的 session。公開網址會改變的是：MCP OAuth callback 一律回到它，Paseo 插件也只接受它（加上
 `HERMES_PASEO_EXTRA_ORIGIN`）。`localhost` 與 `127.0.0.1` 是不同的 Origin。
@@ -544,11 +544,13 @@ Approvals 採用**上游預設值**：`approvals.mode: smart`，`approvals.cron_
 請在 dashboard（**Config**）調整。
 
 仍然寬鬆、並在 `quadlet/hermes-agent.container` 中可見的：`GATEWAY_ALLOW_ALL_USERS=true` 與
-`API_SERVER_CORS_ORIGINS=*`。`HERMES_DASHBOARD_INSECURE` 已移除（v0.22.5 不再讀取）。本堆疊新增的是：只在
+`API_SERVER_CORS_ORIGINS=*`。`HERMES_DASHBOARD_INSECURE` 已移除：Hermes 0.23.6 會忽略它（設定時 dashboard
+只記一行警告），非 loopback 的 dashboard 一律要登入。本堆疊新增的是：只在
 loopback 發布、以產生的憑證取代 `admin`／`admin`、區網上的陌生人連不到 dashboard，以及穩定的 session 簽署。
 
-agent 以容器 uid **1000**（`HERMES_UID`）執行，而不是 v0.22.5 預設的 10000：從 compose 堆疊沿用的 volume
-屬於 1000，而 stage2 只做定點的擁有權修復，會讓這種 volume 的大部分內容對 10000 不可讀（gateway 開機即失敗）。
+agent 以容器 uid **1000**（`HERMES_UID`）執行，而不是上游預設的 10000（0.23.6 仍是 10000）：從 compose 堆疊沿用的
+volume 屬於 1000，而 stage2 只做定點的擁有權修復（最上層目錄，加上固定清單內的子目錄與狀態檔），這種 volume
+的其餘內容（例如 `plugins/`）會維持屬於 1000，10000 碰不到；在 v0.22.5 上 gateway 因此開機即失敗。
 全新 volume 兩者皆可；維持同一個值也讓回復到 0.20.0 仍然可行。
 
 ## 檔案
@@ -597,7 +599,7 @@ docs/migration-rehearsal-toypark1234.md   遷移端對端預演的實際輸出
 | 建置在某個修補錨點失敗 | 上游改動了程式碼：執行 `tests/patch-anchors.sh`，再更新 `container/patches/` 或釘版的基底。 |
 | Dashboard 顯示 "No API key configured" | TUI 讀的是 `/opt/data/.env`，由開機 hook 從 env 檔合併寫入。設好 `MINIMAX_API_KEY` 後重啟 `hermes-agent.service`。 |
 | `hermes.env` 改了金鑰卻沒生效 | 在 `hermes.env` 的值再次改變前，`/opt/data/.env` 裡 dashboard 的副本優先；請在 dashboard 修改，或改 `hermes.env` 後重啟。 |
-| MCP OAuth 登入因 issuer 不符失敗 | v0.22.5 保留 SDK 的 RFC 9207 檢查。修正伺服器的 issuer metadata 後重新連接該整合。 |
+| MCP OAuth 登入因 issuer 不符失敗 | Hermes 0.23.6 保留 MCP SDK 的 RFC 9207 檢查；只放寬 Figma 缺少 `iss`，以及 issuer 結尾斜線有無的差異。修正伺服器的 issuer metadata 後重新連接該整合。 |
 | `hermes-provision.service` 失敗 | `journalctl --user -u hermes-provision.service -n 100`。它最多等 5 分鐘的 `/health`，agent 必須先健康。 |
 | 升級後 TUI 看起來是舊的 | TUI 直接從映像（`/opt/hermes/ui-tui`）執行，新映像就是新 TUI；重新整理頁面。`/opt/data/.woow-image-version` 記錄最後開機此 volume 的映像。 |
 | 少了某個以前 `deploy.sh` 會裝的工具 | 把它加進 `container/Containerfile` 後重建。依設計，現在不會再往執行中的容器安裝任何東西。 |

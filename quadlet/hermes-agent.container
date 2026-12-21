@@ -39,15 +39,15 @@ PublishPort=@@HERMES_PUBLISH_WEBHOOK@@:8644
 # --- non-secret runtime settings ---
 # The ones every deployment shares (HERMES_DASHBOARD, the listen hosts and ports, WEBHOOK_ENABLED,
 # HERMES_WRITE_SAFE_ROOT, NODE_OPTIONS, DOTNET_*, the S6_* grace times) are ENV in the image, as in
-# the Home Assistant add-on. HERMES_DASHBOARD_INSECURE and HERMES_DASHBOARD_TUI are gone: v0.22.5
-# no longer reads them. PATH and PLAYWRIGHT_BROWSERS_PATH are the image's own again: the old PATH
+# the Home Assistant add-on. HERMES_DASHBOARD_INSECURE and HERMES_DASHBOARD_TUI are gone: Hermes 0.23.6
+# never reads HERMES_DASHBOARD_TUI and ignores HERMES_DASHBOARD_INSECURE (it only logs a warning). PATH and PLAYWRIGHT_BROWSERS_PATH are the image's own again: the old PATH
 # hid /opt/hermes/bin, the shim that drops `podman exec ... hermes` from root to the hermes user.
 # The settings below widen access, so they stay visible here.
 Environment=HERMES_DASHBOARD_BASIC_AUTH_USERNAME=admin
 Environment=API_SERVER_CORS_ORIGINS=*
 Environment=GATEWAY_ALLOW_ALL_USERS=true
 # Container-side ids. Rootless: container uid 1000 is a subuid on the host, never the host user.
-# v0.22.5 defaults to 10000; 1000 is kept so a volume carried over from the compose stack (owned by
+# Upstream (0.23.6 too) defaults to 10000; 1000 is kept so a volume carried over from the compose stack (owned by
 # 1000) and a rollback to 0.20.0 keep working. stage2 remaps the hermes user at boot.
 Environment=HERMES_UID=1000
 Environment=HERMES_GID=1000
