@@ -599,7 +599,7 @@ docs/migration-rehearsal-toypark1234.md   遷移端對端預演的實際輸出
 | 建置在某個修補錨點失敗 | 上游改動了程式碼：執行 `tests/patch-anchors.sh`，再更新 `container/patches/` 或釘版的基底。 |
 | Dashboard 顯示 "No API key configured" | TUI 讀的是 `/opt/data/.env`，由開機 hook 從 env 檔合併寫入。設好 `MINIMAX_API_KEY` 後重啟 `hermes-agent.service`。 |
 | `hermes.env` 改了金鑰卻沒生效 | 在 `hermes.env` 的值再次改變前，`/opt/data/.env` 裡 dashboard 的副本優先；請在 dashboard 修改，或改 `hermes.env` 後重啟。 |
-| MCP OAuth 登入因 issuer 不符失敗 | Hermes 0.23.6 保留 MCP SDK 的 RFC 9207 檢查；只放寬 Figma 缺少 `iss`，以及 issuer 結尾斜線有無的差異。修正伺服器的 issuer metadata 後重新連接該整合。 |
+| MCP OAuth 登入因 issuer 不符失敗 | Hermes 0.23.6 保留 MCP SDK 的 issuer 檢查，只有三種放寬：Figma 可以缺少 RFC 9207 的 `iss`（帶了不同的 `iss` 仍會失敗）；RFC 8414 授權伺服器 metadata 的 issuer 只差根路徑結尾斜線；路徑型伺服器從自己的 well-known 網址取得的 metadata 把 issuer 寫成它的 origin。其他情況：修正伺服器的 issuer metadata 後重新連接該整合。 |
 | `hermes-provision.service` 失敗 | `journalctl --user -u hermes-provision.service -n 100`。它最多等 5 分鐘的 `/health`，agent 必須先健康。 |
 | 升級後 TUI 看起來是舊的 | TUI 直接從映像（`/opt/hermes/ui-tui`）執行，新映像就是新 TUI；重新整理頁面。`/opt/data/.woow-image-version` 記錄最後開機此 volume 的映像。 |
 | 少了某個以前 `deploy.sh` 會裝的工具 | 把它加進 `container/Containerfile` 後重建。依設計，現在不會再往執行中的容器安裝任何東西。 |
