@@ -219,7 +219,7 @@ when it is plain `http` on a non-loopback host or not an exact origin (a path pr
 but not for Paseo).
 
 The loopback dashboard keeps working when the public URL is an HTTPS origin (`tests/image-test.sh`
-P4): the dashboard binds `0.0.0.0` inside the container, so v0.22.5 accepts any `Host`; its cookies
+P4): the dashboard binds `0.0.0.0` inside the container, so Hermes 0.23.6 accepts any `Host`; its cookies
 follow the scheme of each request, not the public URL; and the login has no Origin check. So
 `http://127.0.0.1:19119` (or `ssh -L`) and `https://hermes.example.com` both log in, as separate
 sessions. What the public URL does change: MCP OAuth callbacks always go to it, and the Paseo plugin
@@ -622,13 +622,16 @@ work (the same decision as the HA add-on). An existing `config.yaml` keeps whate
 these in the dashboard (**Config**).
 
 Still permissive, and visible in `quadlet/hermes-agent.container`: `GATEWAY_ALLOW_ALL_USERS=true` and
-`API_SERVER_CORS_ORIGINS=*`. `HERMES_DASHBOARD_INSECURE` is gone (v0.22.5 no longer reads it). What
+`API_SERVER_CORS_ORIGINS=*`. `HERMES_DASHBOARD_INSECURE` is gone: Hermes 0.23.6 ignores it (the dashboard
+only logs a warning when it is set) and a non-loopback dashboard always requires its login. What
 the stack adds is loopback-only publishing, generated credentials instead of `admin`/`admin`, a
 dashboard that a stranger on the LAN can no longer reach, and stable session signing.
 
-The agent runs as container uid **1000** (`HERMES_UID`), not v0.22.5's default 10000: volumes carried
-over from the compose stack are owned by 1000, and stage2's targeted ownership repair would leave most
-of such a volume unreadable to 10000 (the gateway then fails at boot). A fresh volume works with either;
+The agent runs as container uid **1000** (`HERMES_UID`), not upstream's default 10000 (still the default
+in 0.23.6): volumes carried over from the compose stack are owned by 1000, and stage2's ownership repair
+is targeted (the top-level directory and a fixed list of subdirectories and state files), so the rest of
+such a volume (`plugins/`, for example) would stay owned by 1000 and out of reach of 10000; on v0.22.5
+the gateway then failed at boot. A fresh volume works with either;
 keeping one value keeps a rollback to 0.20.0 working too.
 
 ## Files
@@ -681,7 +684,7 @@ docs/migration-rehearsal-toypark1234.md   output of the end-to-end rehearsal of 
 | The build fails on a patch anchor | Upstream moved the code: run `tests/patch-anchors.sh`, then update `container/patches/` or the pinned base. |
 | The dashboard says "No API key configured" | The TUI reads `/opt/data/.env`, which the boot hook merges from the env file. Set `MINIMAX_API_KEY` and restart `hermes-agent.service`. |
 | A key changed in `hermes.env` is not used | The dashboard's copy in `/opt/data/.env` wins until the `hermes.env` value changes again; edit it in the dashboard, or change it in `hermes.env` and restart. |
-| An MCP OAuth sign-in fails with an issuer mismatch | v0.22.5 keeps the SDK's RFC 9207 check. Fix the server's issuer metadata, then reconnect the integration. |
+| An MCP OAuth sign-in fails with an issuer mismatch | Hermes 0.23.6 keeps the MCP SDK's issuer checks with three narrow allowances: Figma may omit the RFC 9207 `iss` (a different `iss` still fails); and, for the RFC 8414 authorization-server metadata, an issuer that differs only by a root trailing slash, or a path-scoped server whose metadata (fetched from its own well-known URL) names its origin. Anything else: fix the server's issuer metadata, then reconnect the integration. |
 | `hermes-provision.service` failed | `journalctl --user -u hermes-provision.service -n 100`. It waits up to 5 minutes for `/health`; the agent must be healthy first. |
 | The TUI looks stale after an upgrade | The TUI runs from the image (`/opt/hermes/ui-tui`), so a new image is a new TUI; reload the page. `/opt/data/.woow-image-version` shows which image last booted the volume. |
 | A tool that `deploy.sh` used to install is missing | Add it to `container/Containerfile` and rebuild. Nothing is installed into the running container any more, by design. |

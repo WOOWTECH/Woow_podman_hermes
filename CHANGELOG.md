@@ -2,7 +2,17 @@
 
 All notable changes to the WoowTech Hermes Agent deployment package.
 
-## [Unreleased] — v0.23.6-quadlet.1
+## [Unreleased]
+
+- Docs: describe Hermes 0.23.6 (checked against upstream `a6d60eda`) where the README,
+  README_zh-TW and the unit comments still described v0.22.5: dashboard `Host` acceptance on
+  the `0.0.0.0` bind, `HERMES_DASHBOARD_INSECURE`/`_TUI`, the default uid 10000 and stage2's
+  targeted ownership repair, and the MCP OAuth issuer checks with their three allowances.
+  The "Tested on v0.22.5-woow3" records stay as history. The Omnigent section still names
+  Hermes 0.22.5 on purpose: re-running the install is still not an update on 0.23.6, but the
+  manual fast-forward update was not re-tested on 0.23.6.
+
+## [0.23.6-quadlet.1] - 2026-12-20
 
 - Propose local image `v0.23.6-woow2`; core 0.23.6 commit and official base digest stay unchanged.
 - Adopt all four canonical Agent Connect rc4 host files from
