@@ -4,7 +4,7 @@
 # throw-away home directory. systemctl, systemd-run and podman are PATH shims: nothing here touches the real systemd,
 # Podman, the installed app or the owner's home directory. Needs bash, python3 (3.8+) and sha256sum only.
 #
-#   - scripts/lib/woow_app_settings.py is the pinned engine 2.0.5 byte for byte, scripts/settings.py the unchanged
+#   - scripts/lib/woow_app_settings.py is the pinned engine 2.0.7 byte for byte, scripts/settings.py the unchanged
 #     stub (Woow_cockpit app-settings/VERSIONS);
 #   - config/settings.json passes the engine's validation: get on a fresh home whose env file is the example, every
 #     field reads back its default without a "problem", secrets only as {"set": false};
@@ -12,7 +12,8 @@
 #     transient unit (systemd-run argv); a runtime field try-restarts only its declared, running units;
 #   - secrets never reach stdout, argv, the status files or the log;
 #   - doc guide/changelog serve the package's documents.
-# Hermes: the provider keys cannot be cleared here (03-woow-dotenv never deletes a key from /opt/data/.env); the
+# Hermes: the provider keys can be cleared (the hermes.env line goes; 03-woow-dotenv then removes the copy it wrote
+# in /opt/data/.env, tests/test-dotenv-clear.py); the
 # public URL writes HERMES_DASHBOARD_PUBLIC_URL and HERMES_BASE_URL together and only as an exact origin; env_vars
 # lives in ~/.config/hermes/hermes-extra.env, the unit's second EnvironmentFile=, and refuses every name the unit,
 # the image or the package sets; install.sh writes package-dir and creates that file (hermes_settings_files).
@@ -21,13 +22,13 @@ set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$REPO"
 
-# Woow_cockpit app-settings/VERSIONS, engine 2.0.5. Upgrading the engine = copy both files again and change both lines.
-ENGINE_SHA256=ee7946dc840730c6807f2173b640c0084dd43b2e8fa00deec69771d0e6ef33d2
+# Woow_cockpit app-settings/VERSIONS, engine 2.0.7. Upgrading the engine = copy both files again and change both lines.
+ENGINE_SHA256=df31a3bc955a40f305a5c323d9d5bb94cfd4d73641ae2f12ff4aeaa935d3b530
 STUB_SHA256=5c7bd0a37490c10aa7caccb4b031130f44470ad69c2fc964aa977aef7e020ee7
 printf '%s  %s\n' "$ENGINE_SHA256" scripts/lib/woow_app_settings.py "$STUB_SHA256" scripts/settings.py |
   sha256sum -c --quiet -
-grep -qx "ENGINE_VERSION = '2.0.5'" scripts/lib/woow_app_settings.py
-echo 'app-settings: ok: engine 2.0.5 and scripts/settings.py match the pinned engine and stub'
+grep -qx "ENGINE_VERSION = '2.0.7'" scripts/lib/woow_app_settings.py
+echo 'app-settings: ok: engine 2.0.7 and scripts/settings.py match the pinned engine and stub'
 
 python3 -I - "$REPO" <<'PY'
 import importlib.util
@@ -220,7 +221,7 @@ try:
     # get on a fresh home: the manifest passes the engine's checks and every field reads its default.
     code, answer, _ = settings('get')
     check(code == 0 and answer.get('ok') is True, f'get failed: {answer}')
-    check(answer['schema'] == 2 and answer['engine'] == '2.0.5' and answer['app'] == APP, f'get header: {answer}')
+    check(answer['schema'] == 2 and answer['engine'] == '2.0.7' and answer['app'] == APP, f'get header: {answer}')
     check(answer['installed'] is True, 'get: not installed although the quadlet-lib manifest exists')
     check([field['key'] for field in answer['fields']] == FIELDS, f'fields: {[f["key"] for f in answer["fields"]]}')
     check([action['id'] for action in answer['actions']] == ACTIONS, f'actions: {answer["actions"]}')
@@ -319,14 +320,24 @@ try:
     print('app-settings: ok: doc guide and changelog')
 
     # ---- Hermes ---------------------------------------------------------------------------------------------
-    # The provider keys cannot be cleared: 03-woow-dotenv copies a key into /opt/data/.env only when its value
-    # changed and never deletes one, so a cleared hermes.env line would leave the key in use.
+    # The provider keys can be cleared (0.23.6-quadlet.2): the engine removes the hermes.env line, and on the next
+    # start 03-woow-dotenv removes the copy it wrote in /opt/data/.env (tests/test-dotenv-clear.py).
     for field in MANIFEST['fields']:
         if field['type'] == 'password':
-            check(not field.get('clearable', False), f'{field["key"]} is clearable')
+            check(field.get('clearable') is True, f'{field["key"]} is not clearable')
+            value = 'sk-test-' + os.urandom(12).hex()
+            code, answer, out = settings('apply', request={'set': {field['key']: value}, 'confirm': []})
+            check(code == 0 and answer.get('ok') is True, f'set {field["key"]}: {answer}')
+            code, answer, out2 = settings('apply', request={'clear': [field['key']]})
+            check(code == 0 and answer.get('ok') is True, f'clear {field["key"]}: {answer}')
+            check(not any(line.startswith(field['env'] + '=') for line in env_lines(ENV_REL)),
+                  f'{field["env"]} is still in hermes.env after clear')
+            code, answer, get_out = settings('get')
+            check(answer['values'][field['key']] == {'set': False}, f'{field["key"]} after clear: {answer["values"]}')
+            check(value not in out + out2 + get_out, f'{field["key"]} leaked into stdout')
             code, answer, _ = settings('apply', request={'clear': [field['key']]})
-            check(code == 1 and answer['code'] == 'not-clearable', f'clear {field["key"]}: {answer}')
-    print('app-settings: ok: the provider keys and the GitHub token cannot be cleared here')
+            check(code == 1 and answer['code'] == 'no-change', f'second clear {field["key"]}: {answer}')
+    print('app-settings: ok: the provider keys and the GitHub token can be cleared; hermes.env loses the line')
 
     # The public URL needs its confirmation and always writes both keys, which install.sh requires to be equal.
     code, answer, _ = settings('apply', request={'set': {'public_url': 'https://other.example.com'}})

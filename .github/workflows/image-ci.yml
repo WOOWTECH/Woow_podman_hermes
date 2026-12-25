@@ -56,14 +56,14 @@ jobs:
             --tmpfs /tmp:rw,size=256m,mode=1777 -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$PWD/tests:/t:ro" \
             -v "$PWD/tests/fixtures/paseo-launcher/sitecustomize.py:/opt/hermes/sitecustomize.py:ro" \
-            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow2 \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow3 \
             /t/test-paseo-launcher.py | tee "$RUNNER_TEMP/podman-launcher.json"
 
       - name: Upstream provenance matches the exact core release
         id: provenance
         run: |
           podman run --rm --network none -v "$PWD:/repo:ro" \
-            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow2 \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow3 \
             /repo/container/patches/upstream-version.py
 
       - name: Record built image identity without runtime credentials
@@ -104,7 +104,7 @@ jobs:
           PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc4-runtime.json
         run: |
           python3 tests/paseo-runtime-image.py --old localhost/woow-hermes-agent:v0.23.6-woow1 \
-            --new localhost/woow-hermes-agent:v0.23.6-woow2
+            --new localhost/woow-hermes-agent:v0.23.6-woow3
 
       - name: Existing data, native re-login and restored old session survive upgrade and rollback
         id: upgrade
@@ -112,7 +112,7 @@ jobs:
           UPGRADE_RECEIPT_PATH: ${{ runner.temp }}/podman-upgrade-receipt.json
         run: |
           python3 tests/upgrade-image.py --old localhost/woow-hermes-agent:v0.23.6-woow1 \
-            --new localhost/woow-hermes-agent:v0.23.6-woow2 --session-policy preserve
+            --new localhost/woow-hermes-agent:v0.23.6-woow3 --session-policy preserve
 
       - name: Candidate boot, provisioning, auth and host adapter contracts
         id: fresh
