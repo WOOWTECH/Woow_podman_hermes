@@ -4,8 +4,10 @@
 # override=True. From the Home Assistant add-on (container/patches/PROVENANCE); the keys come from
 # ~/.config/hermes/hermes.env (EnvironmentFile=) instead of add-on options. A key is written only
 # when its value in hermes.env changed since the last start, so a key edited in the dashboard is not
-# wiped on every restart (0.20.0 rewrote the whole file on every boot). Removing a key from
-# hermes.env does not remove it here; delete it in the dashboard.
+# wiped on every restart (0.20.0 rewrote the whole file on every boot). Clearing a key on the settings
+# page (its hermes.env line removed) removes the copy this hook wrote, and for OPENROUTER_API_KEY the
+# same value in config.yaml's model routes (0.23.6-quadlet.2; it used to stay in use). A key changed in
+# the dashboard since the hook wrote it is the dashboard's and stays; the log says so.
 set -euo pipefail
 DATA=/opt/data
 ENVF="$DATA/.env"
@@ -33,14 +35,70 @@ upsert() {
     printf '%s=%s\n' "$key" "$value" >>"$tmp.n"
     mv -f "$tmp.n" "$tmp"
 }
+remove() {
+    grep -v "^${1}=" "$tmp" >"$tmp.n" || true
+    mv -f "$tmp.n" "$tmp"
+}
+sha() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+# The value python-dotenv would load for KEY: its last line, one pair of matching quotes removed.
+current() {
+    local line
+    line=$(grep "^${1}=" "$tmp" | tail -n1) || return 0
+    line=${line#*=}
+    if [[ ${#line} -ge 2 && ( $line == \"*\" || $line == \'*\' ) ]]; then line=${line:1:-1}; fi
+    printf '%s' "$line"
+}
+# Podman only: woow-provision's fix-model-routes.py wrote OPENROUTER_API_KEY into config.yaml's model
+# routes at the first start. Replace exactly that value with the placeholder those routes get without
+# a key. The value travels in the environment, never on a command line.
+scrub_routes() {
+    local cfg=$DATA/config.yaml
+    [[ -f $cfg && ! -L $cfg ]] || return 0
+    WOOW_OLD_KEY=$1 python3 -I - "$cfg" <<'PY'
+import os, re, sys
+path = sys.argv[1]
+old = os.environ.pop('WOOW_OLD_KEY')
+with open(path, encoding='utf-8') as f:
+    text = f.read()
+pattern = re.compile(r'^(\s*api_key:\s*)(["\']?)' + re.escape(old) + r'\2\s*$', re.M)
+text, n = pattern.subn(lambda m: m.group(1) + '__OPENROUTER_API_KEY__', text)
+if n:
+    st = os.stat(path)
+    tmp = path + '.woow-dotenv'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.chown(tmp, st.st_uid, st.st_gid)
+    os.chmod(tmp, st.st_mode & 0o7777)
+    os.replace(tmp, path)
+    print(f'[woow-dotenv] removed OPENROUTER_API_KEY from {n} model routes in config.yaml')
+PY
+}
+# Cleared key: drop it only while .env still holds the value this hook applied.
+clear_key() {
+    local key=$1 applied now
+    applied=$(cat "$APPLIED/$key" 2>/dev/null || true)
+    [[ -z $applied ]] && return 0
+    now=$(current "$key")
+    if [[ -n $now && "$(sha "$now")" == "$applied" ]]; then
+        remove "$key"
+        echo "[woow-dotenv] removed ${key}: cleared on the settings page"
+        if [[ $key == OPENROUTER_API_KEY ]]; then scrub_routes "$now"; fi
+    elif [[ -n $now ]]; then
+        echo "[woow-dotenv] kept ${key}: changed in the dashboard after it was written from hermes.env; delete it there"
+    fi
+    rm -f -- "${APPLIED:?}/${key:?}"
+}
 
 # LITELLM_API_KEY (Podman only): the key of an OpenAI-compatible gateway named by config.yaml's
 # key_env. The gateway reads it from the environment too, but the Omnigent plugin's direct-execution
 # sessions start their own gateway from a scrubbed environment and see only /opt/data/.env.
 for key in MINIMAX_API_KEY OPENROUTER_API_KEY LITELLM_API_KEY GITHUB_TOKEN; do
     value=${!key:-}
-    [[ -z $value ]] && continue
-    hash=$(printf '%s' "$value" | sha256sum | cut -d' ' -f1)
+    if [[ -z $value ]]; then
+        clear_key "$key"
+        continue
+    fi
+    hash=$(sha "$value")
     [[ "$(cat "$APPLIED/$key" 2>/dev/null || true)" == "$hash" ]] && continue
     upsert "$key" "$value"
     printf '%s\n' "$hash" >"$APPLIED/$key"

@@ -105,7 +105,9 @@ podman secret inspect --showsecret --format '{{.SecretData}}' hermes-api-server-
 Hermes 本身會把供應商金鑰寫進資料卷（`/opt/data/.env`，0600；OpenRouter 還會寫進 `config.yaml` 的 model
 routes），dashboard TUI 就是從那裡讀取的。開機 hook `03-woow-dotenv` **只在 `hermes.env` 的值自上次啟動後
 改變時**才寫入 `MINIMAX_API_KEY`、`OPENROUTER_API_KEY`、`LITELLM_API_KEY` 與 `GITHUB_TOKEN`，所以在 dashboard 改過的金鑰重啟後
-仍會保留（0.20.0 每次開機都重寫整個檔案）。`hermes.env` 裡的空值不會動到該檔；要刪除金鑰請在 dashboard 操作。
+仍會保留（0.20.0 每次開機都重寫整個檔案）。在設定頁清除金鑰（或從 `hermes.env` 刪掉那一行）後，下次啟動會移除
+hook 寫入的副本，OpenRouter 也會把 model routes 裡同一把金鑰換成未設定；之後在 dashboard 改過的金鑰會保留，要在
+dashboard 刪除。
 由單元管理的 secrets 會從該檔移除，因為那裡的副本會蓋過 podman secret。
 
 ### Cockpit 設定頁

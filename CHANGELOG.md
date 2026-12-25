@@ -4,6 +4,27 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [0.23.6-quadlet.2] - unreleased
+
+- Settings page: MiniMax, OpenRouter, LiteLLM API keys and the GitHub token can be cleared (`clearable`).
+  Clearing removes the line from `hermes.env`; on the next start `03-woow-dotenv` (image
+  `v0.23.6-woow3`) removes the copy it wrote in `/opt/data/.env` while that copy still has the value it
+  wrote (SHA-256 in `/opt/data/.woow-dotenv/`), and for OpenRouter also the same value in
+  `config.yaml`'s model routes (replaced by `__OPENROUTER_API_KEY__`). A key changed in the dashboard
+  since then is kept and logged as `kept <KEY>`; keys only ever set in the dashboard are not touched.
+  Up to `v0.23.6-woow2` an empty value was skipped and the old key stayed in use. Same behaviour as
+  the HA add-on 0.1.20 and the PaaS service page.
+- A key whose `hermes.env` line was already removed by hand under an earlier image is removed from
+  `/opt/data/.env` on the first start of `v0.23.6-woow3`, under the same rule.
+- Settings engine 2.0.7 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by
+  `tests/app-settings.sh`): when the background run of a settings change fails (installer exit code,
+  or `hermes-agent.service` not coming back after its try-restart), the engine puts the changed env
+  keys back to their earlier values and runs the installer, or restarts the unit, again with them; the
+  page says 已回退 and offers no 重新套用. A key changed or cleared in the same save keeps its new state
+  and is named in the message. `podman secret create` passes `--replace` only for an existing secret
+  (this package keeps its keys in `hermes.env`, so that part does not change anything here).
+  Requires a Cockpit release that binds replays for engine 2.0.7: update Cockpit first.
+
 - Docs: describe Hermes 0.23.6 (checked against upstream `a6d60eda`) where the README,
   README_zh-TW and the unit comments still described v0.22.5: dashboard `Host` acceptance on
   the `0.0.0.0` bind, `HERMES_DASHBOARD_INSECURE`/`_TUI`, the default uid 10000 and stage2's
