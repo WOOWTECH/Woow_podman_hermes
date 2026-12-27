@@ -35,13 +35,15 @@ lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with th
   is alive (a foreground `ensure` is not one), then for the installer lock, within the same 180 s
   (the Home Assistant add-on 0.1.22's `035-woow-first-config` does the same).
 - Fix (build reproducibility, as the Home Assistant add-on 0.1.23): the Containerfile pinned only
-  `ddgs==9.16.0`, so primp, its HTTP client, was resolved at build time: the released woow2 has primp
-  2.0.2 (its source built in the release CI, image-ci run 50690070186) and a rebuild on 2026-12-27 took
-  2.0.3 (run 52175428175). Hosts build the image themselves, so two hosts on the same tag could run
-  different primp. ddgs and primp are now installed from `container/deps/ddgs.txt` with
-  `--require-hashes --no-deps --no-cache` at woow2's versions (ddgs 9.16.0, primp 2.0.2; the same as HA,
-  whose published 0.1.21 image has them); `click` and `lxml`, which ddgs needs from the digest-pinned
-  base, are listed in `ddgs-base.txt` (8.5.0, 6.1.3). `container/deps/check-deps.py` runs right after
+  `ddgs==9.16.0`, so primp, its HTTP client, was resolved at build time: the woow2 that the release CI
+  built has primp 2.0.2 (image-ci run 50690070186), but primp 2.0.3 reached PyPI on 2026-12-24, so a
+  woow2 built on a host after that has 2.0.3 (a CI rebuild of the same source on 2026-12-27 took 2.0.3,
+  run 52175428175). Hosts build the image themselves, so two hosts on the same tag could run different
+  primp; on a host whose woow2 has 2.0.3, upgrading to woow5 moves primp back from 2.0.3 to 2.0.2.
+  ddgs and primp are now installed from `container/deps/ddgs.txt` with
+  `--require-hashes --no-deps --no-cache` at the versions of the release CI's woow2 (ddgs 9.16.0,
+  primp 2.0.2; the same as HA, whose published 0.1.21 image has them); `click` and `lxml`, which ddgs
+  needs from the digest-pinned base, are listed in `ddgs-base.txt` (8.5.0, 6.1.3). `container/deps/check-deps.py` runs right after
   the install and fails the build when a version, a doubled package or an unpinned requirement drifts,
   or when the uv download cache exists; the last build proof also refuses `/root/.cache/uv`. The old
   install line (no `--no-cache`, uv's default cache under root's home) leaves the download cache there

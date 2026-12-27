@@ -40,7 +40,7 @@ RUN test "$(uname -m)" = x86_64 \
            /opt/hermes/skills/media/youtube-content /opt/hermes/skills/smart-home/openhue
 
 # deploy.sh step 4: ddgs web search inside the agent venv. ddgs and primp, its HTTP client, at the
-# versions of the released woow2, hash-checked and without dependency resolution (up to woow5 only
+# versions of the woow2 the release CI built, hash-checked and without dependency resolution (up to woow5 only
 # ddgs was pinned, so a rebuild took a newer primp). What else they need comes from the base image;
 # deps/check-deps.py fails the build when any of them, or a requirement, differs from deps/.
 # No uv cache: it was left in /root/.cache/uv, where nothing reads it. Same as the HA add-on 0.1.23.
