@@ -196,8 +196,8 @@ check "F6 woow-provision (hermes-provision.service) exits 0" test "$F6_PROV_RC" 
 check "F6 the first-start writes ran before the services (cont-init 05-woow-first-config)" \
   grep -qF 'woow-provision --pre-start: tools and plugins enabled' "$T/$PFX-f6-container.log"
 check "F6 ... and set the defaults there" grep -qF 'woow-provision --pre-start: set platforms.webhook.enabled = true' "$T/$PFX-f6-container.log"
-check "F6 the service wrote nothing after the start (no tools/plugins enable, no config set)" \
-  bash -c '! grep -qE "tools and plugins enabled|: set " "$1"' _ "$T/$PFX-f6-provision.log"
+service_wrote_nothing() { ! grep -qE 'tools and plugins enabled|: set ' "$T/$PFX-f6-provision.log"; }
+check "F6 the service wrote nothing after the start (no tools/plugins enable, no config set)" service_wrote_nothing
 check "F6 hermes-paseo is still enabled after the service finished" has "$F6_SEL2" hermes-paseo
 check "F6 every plugin enabled right after the install is still enabled (defaults kept too)" subset "$F6_SEL1" "$F6_SEL2"
 check "F6 disk-cleanup and security-guidance are enabled" has "$F6_SEL2" disk-cleanup security-guidance

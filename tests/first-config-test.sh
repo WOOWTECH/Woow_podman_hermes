@@ -25,8 +25,8 @@ check "the hook is a cont-init.d script (s6 runs every one before the dashboard 
 last=$(ls "$REPO/container/rootfs/etc/cont-init.d" | LC_ALL=C sort | tail -1)
 check "the hook runs after the other boot hooks (stage2 01-, 020-, 03-, 04-: remap, .env, origin final)" test "$last" = 05-woow-first-config
 check "the hook calls woow-provision --pre-start" grep -qx 'if /usr/local/bin/woow-provision --pre-start; then' "$HOOK"
-check "the hook never exits non-zero (S6_BEHAVIOUR_IF_STAGE2_FAILS=2 would stop the container)" \
-  bash -c '! grep -nE "exit +[1-9]|set -e" "$1" && test "$(grep -v "^#" "$1" | grep -c "exit 0")" = 2' _ "$HOOK"
+hook_never_fails() { ! grep -nE 'exit +[1-9]|set -e' "$HOOK" && test "$(grep -v '^#' "$HOOK" | grep -c 'exit 0')" = 2; }
+check "the hook never exits non-zero (S6_BEHAVIOUR_IF_STAGE2_FAILS=2 would stop the container)" hook_never_fails
 check "the image makes the hook executable" grep -q '/etc/cont-init.d/05-woow-first-config' "$REPO/container/Containerfile"
 check "hermes-provision.service still runs woow-provision after the start (the fallback)" \
   grep -qx 'ExecStart=/usr/bin/podman exec hermes-agent /usr/local/bin/woow-provision --wait 900' "$REPO/systemd/hermes-provision.service"
@@ -117,7 +117,8 @@ check "first start: the log names the pre-start" grep -q '^woow-provision --pre-
 "$T/woow-provision" --wait 5 >"$FAKE/out2" 2>&1; rc=$?
 check "after a pre-start the service exits 0" test "$rc" = 0
 check "after a pre-start the service writes nothing (no tools/plugins enable, no config set)" test -z "$(writes)"
-check "after a pre-start the service does not take the installer lock" bash -c '! grep -q "^lock" "$1"' _ "$FAKE/calls"
+no_lock() { ! grep -q '^lock' "$FAKE/calls"; }
+check "after a pre-start the service does not take the installer lock" no_lock
 
 # 3. a later start: the hook does nothing at all
 : >"$FAKE/calls"
