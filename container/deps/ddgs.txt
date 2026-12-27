@@ -1,0 +1,11 @@
+# Installed by the Containerfile (uv pip install --no-deps --require-hashes --no-cache): ddgs, the web
+# search backend woow-provision sets by default, and primp, its HTTP client (native wheel).
+# Versions are those of the released v0.23.6-woow2 (v0.23.6-quadlet.1). That image is built locally
+# by install.sh and is not published to a registry, so they were read on 2026-12-28 from the build of
+# its exact source in the release CI (image-ci run 50690070186, 2026-12-20: "+ ddgs==9.16.0",
+# "+ primp==2.0.2"). They equal the HA add-on 0.1.23 pins, read from its published 0.1.21 image.
+# Up to woow5 only ddgs was pinned and a rebuild took primp 2.0.3 (image-ci run 52175428175).
+# Changing a line is a dependency upgrade: take the version and the sha256 of the wheel from
+# https://pypi.org/pypi/<name>/<version>/json (amd64 only: cp310-abi3 manylinux x86_64 for primp).
+ddgs==9.16.0 --hash=sha256:175d9198c958a263f51a06a54368ba0b41294942c0cd29f4aa71be03dbcd5f4a
+primp==2.0.2 --hash=sha256:d75d6151f131ce33da6fc141a27f533796dfcbe93d3a2cb28e9a5c4b489cf9e2

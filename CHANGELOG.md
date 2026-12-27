@@ -34,6 +34,19 @@ lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with th
   the pass was still to come. `--pre-start` now first waits until no `hermes_cli.default_plugins` child
   is alive (a foreground `ensure` is not one), then for the installer lock, within the same 180 s
   (the Home Assistant add-on 0.1.22's `035-woow-first-config` does the same).
+- Fix (build reproducibility, as the Home Assistant add-on 0.1.23): the Containerfile pinned only
+  `ddgs==9.16.0`, so primp, its HTTP client, was resolved at build time: the released woow2 has primp
+  2.0.2 (its source built in the release CI, image-ci run 50690070186) and a rebuild on 2026-12-27 took
+  2.0.3 (run 52175428175). Hosts build the image themselves, so two hosts on the same tag could run
+  different primp. ddgs and primp are now installed from `container/deps/ddgs.txt` with
+  `--require-hashes --no-deps --no-cache` at woow2's versions (ddgs 9.16.0, primp 2.0.2; the same as HA,
+  whose published 0.1.21 image has them); `click` and `lxml`, which ddgs needs from the digest-pinned
+  base, are listed in `ddgs-base.txt` (8.5.0, 6.1.3). `container/deps/check-deps.py` runs right after
+  the install and fails the build when a version, a doubled package or an unpinned requirement drifts,
+  or when the uv download cache exists; the last build proof also refuses `/root/.cache/uv`, which up
+  to woow5 stayed in the image with nothing reading it (about 1.7 MB in the HA 0.1.21 image). The primp hash is the amd64
+  (`cp310-abi3` manylinux x86_64) wheel only, like the image. A base bump that changes click or lxml
+  stops the build at check-deps until `ddgs-base.txt` is updated.
 - Tests: `tests/first-config-test.sh` adds the pre-woow5 volume (only the missing defaults set, before
   the services; the service then reads none), a failing `config set` (no defaults stamp, the service
   retries), a default cleared after both stamps, and the real installer wait with real `python3`
@@ -45,6 +58,12 @@ lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with th
   writing after the start, so the gate is known to catch the old behaviour; whether the plugin got
   lost there is a race and only printed as INFO. B2 and B6 also check the defaults stamp and that the
   defaults a compose-era volume lacks are written before the services.
+- Tests (deps): `tests/test-deps-pin.py` (repo-checks) checks the install line, the pin files, and
+  check-deps on made-up package folders (passes on a match, fails on primp 2.0.3, a newer base lxml, a
+  missing click, a new unpinned requirement, primp installed twice, a uv cache left, an unhashed line).
+  Image CI `tests/test-deps-image.py` runs check-deps with the image's own Python, `ddgs --help`, and
+  Hermes' own ddgs search worker as uid 1000 without a network (it must fail on the network, not on an
+  import); a second step does one real search and only reports.
 - Docs: README (en/zh-TW), the unit comment and docs/upgrade-0.23.6.md describe the defaults stamp; the
   README provisioning row no longer lists a browser default (removed in 0.23.6).
 

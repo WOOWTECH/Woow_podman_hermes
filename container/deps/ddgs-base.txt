@@ -1,0 +1,5 @@
+# What ddgs and primp need at run time besides each other: already in the digest-pinned Hermes base
+# image (HERMES_BASE; the same digest as the HA add-on, so the same versions). Not installed here:
+# check-deps.py fails the build when a base image bump changes one, so the change is seen.
+click==8.5.0
+lxml==6.1.3
