@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """CI-only normal preparation through the staged source-update recipe.
 
-PRE-MERGE TEST: the candidate phase runs the rc6 candidate recipe fixture (plugin PR #24 head 1afcf354,
-runtime r5), because the documented rc5 recipe now stops at its own audit gate: the r4 lock (hono 4.13.16)
-has an indexed advisory. Re-key to the released rc.6 commit before merge.
+PENDING rc6: the candidate phase runs docs/agent-connect-rc6-update.sh (runtime r5), because the
+documented rc5 recipe stops at its own audit gate: the r4 lock (hono 4.13.16) has an indexed advisory.
+TARGET below and `target` in that recipe are still the rc.6 candidate (plugin PR #24 head 1afcf354);
+re-key both to the commit the v0.1.5-rc.6 tag points to before merge.
 """
 import argparse
 import hashlib
@@ -19,8 +20,8 @@ RC3 = "7b9c88d032672f688c88df222e384ce3bc1af2f2"
 TARGET = "1afcf35486ee3fa52900e200043f1eb20be6a5cf"
 REVISION = "0.11.2-r5-fbfb05455059"
 LOCK = "fbfb054550590e629cb13dbf80aa98002d6bb674bf612687b0da9e2df5a4d8d7"
-RECIPE = "/repo/tests/fixtures/agent-connect-rc6-candidate-update.sh"
-STAGES = ".agent-connect-rc6-candidate-prepare.*"
+RECIPE = "/repo/docs/agent-connect-rc6-update.sh"
+STAGES = ".agent-connect-rc6-prepare.*"
 CURRENT_CHECK = "initialization"
 PROBE_FAILURE = None
 
@@ -50,7 +51,7 @@ def inside(phase):
     home = Path("/opt/data")
     plugin = home / "plugins/hermes-paseo"
     state = home / "plugin-data/hermes-paseo"
-    snapshot_file = home / "rc6-candidate-update-snapshot.json"
+    snapshot_file = home / "rc6-update-snapshot.json"
     if phase == "legacy":
         plugin.parent.mkdir(parents=True, exist_ok=True)
         run("public plugin clone", "git", "clone", "--filter=blob:none", "--no-checkout",
@@ -136,7 +137,7 @@ def main():
             raise SystemExit(1)
         return
     assert args.old and args.new
-    prefix = "hermes-rc6c-runtime-" + uuid.uuid4().hex[:12]
+    prefix = "hermes-rc6-runtime-" + uuid.uuid4().hex[:12]
     volume, container = prefix + "-data", prefix + "-probe"
     receipt = {"container": container, "volume": volume, "old": args.old, "new": args.new,
                "phase": "initialize", "passed": False, "cleaned": False, "actual_podman_host_tested": False}

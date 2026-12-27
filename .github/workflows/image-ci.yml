@@ -98,7 +98,7 @@ jobs:
             echo 'FAIL: negative control had runtime errors'; exit 1
           fi
 
-      - name: Normal runtime preparation (pre-merge rc6 candidate r5), source update, audit and canonical retention fixtures
+      - name: Normal runtime preparation (PENDING rc6 recipe, runtime r5), source update, audit and canonical retention fixtures
         id: runtime
         env:
           PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc5-runtime.json

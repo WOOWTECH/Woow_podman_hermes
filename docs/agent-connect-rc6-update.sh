@@ -1,9 +1,12 @@
 #!/bin/sh
-# PRE-MERGE TEST FIXTURE, not an operator recipe: plugin 0.1.5-rc.6 candidate = PR #24 head
-# (WOOWTECH/hermes-paseo-plugin) 1afcf354, runtime 0.11.2-r5-fbfb05455059. Re-key to the released rc.6
-# commit and move to docs/ only after rc.6 is released and its r5 pair is reviewed for Podman.
-# Same steps as docs/agent-connect-rc5-update.sh. Run inside the image that bakes the rc5 host (rc6 host bytes are identical).
-# It prepares first, updates the existing clean checkout, and leaves restart/re-enable to the operator.
+# PENDING - NOT FINAL. Operator recipe for plugin 0.1.5-rc.6 (runtime 0.11.2-r5-fbfb05455059).
+# Finalize only after rc.6 is merged and tagged: replace `target` with the full commit the v0.1.5-rc.6
+# tag points to, re-check both runtime hashes against that commit, and remove this PENDING block.
+# Until then `target` is the rc.6 candidate (plugin PR #24 head), which is not a release.
+# Run inside the reviewed image that bakes the rc5 host (rc6 host bytes are identical), as its service UID.
+# It prepares r5 first, stops the original daemon with the original (rc5/rc4) controller, fast-forwards the
+# existing clean checkout, and leaves restart/re-enable to the operator. r4/r3/r2 stay retained.
+# Rollback: docs/agent-connect-rc6-rollback.sh (the rc6 controller stops r5).
 set -eu
 umask 077
 : "${HERMES_HOME:?set the existing profile HERMES_HOME}"
@@ -17,12 +20,12 @@ cd "$plugin"
 test -z "$(git status --porcelain --untracked-files=no)"
 previous=$(git rev-parse HEAD)
 if test "$previous" = "$target"; then
-    echo 'Source already matches rc6-candidate; use its normal prepare/status controls.'
+    echo 'Source already matches rc6; use its normal prepare/status controls.'
     exit 0
 fi
 GIT_TERMINAL_PROMPT=0 git fetch origin "$target"
 git merge-base --is-ancestor "$previous" "$target"
-stage=$(mktemp -d "$HERMES_HOME/.agent-connect-rc6-candidate-prepare.XXXXXX")
+stage=$(mktemp -d "$HERMES_HOME/.agent-connect-rc6-prepare.XXXXXX")
 printf 'Private preparation/rollback records: %s\n' "$stage"
 printf '%s\n' "$previous" >"$stage/previous-commit"
 git archive "$previous" >"$stage/rollback-source.tar"
@@ -36,11 +39,11 @@ git archive "$target" | tar -x -C "$stage"
 )
 for module in dashboard_control.py profile_lifecycle.py resource_limits.py; do
     cmp -s "$stage/host/$module" "/opt/hermes-paseo-dashboard-control/$module" || {
-        echo 'HOST_PAIR_MISMATCH: use the reviewed rc6-candidate host image before preparing rc6-candidate' >&2; exit 1;
+        echo 'HOST_PAIR_MISMATCH: use the reviewed rc5/rc6 host image before preparing rc6' >&2; exit 1;
     }
 done
 cmp -s "$stage/host/hermes" /opt/hermes/.venv/bin/hermes || {
-    echo 'HOST_PAIR_MISMATCH: use the reviewed rc6-candidate host image before preparing rc6-candidate' >&2; exit 1;
+    echo 'HOST_PAIR_MISMATCH: use the reviewed rc5/rc6 host image before preparing rc6' >&2; exit 1;
 }
 printf 'original-status\n' >"$stage/checkpoint"
 printf '{}\n' | node ./bin/control.mjs status >"$stage/before.json"
@@ -64,5 +67,5 @@ printf 'fast-forward\n' >"$stage/checkpoint"
 git merge --ff-only "$target"
 test "$(git rev-parse HEAD)" = "$target"
 printf 'complete\n' >"$stage/checkpoint"
-echo 'Approved rc6-candidate source prepared and fast-forwarded. Retain the private staging directory and prior runtime releases.'
+echo 'Approved rc6 source prepared and fast-forwarded. Retain the private staging directory and prior runtime releases.'
 echo 'Reload Dashboard; resume only if previously running. Paused/disabled choices stay operator-controlled.'
