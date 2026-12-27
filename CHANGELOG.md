@@ -36,10 +36,13 @@ lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with th
   (the Home Assistant add-on 0.1.22's `035-woow-first-config` does the same).
 - Fix (build reproducibility, as the Home Assistant add-on 0.1.23): the Containerfile pinned only
   `ddgs==9.16.0`, so primp, its HTTP client, was resolved at build time: the woow2 that the release CI
-  built has primp 2.0.2 (image-ci run 50690070186), but primp 2.0.3 reached PyPI on 2026-12-24, so a
-  woow2 built on a host after that has 2.0.3 (a CI rebuild of the same source on 2026-12-27 took 2.0.3,
-  run 52175428175). Hosts build the image themselves, so two hosts on the same tag could run different
-  primp; on a host whose woow2 has 2.0.3, upgrading to woow5 moves primp back from 2.0.3 to 2.0.2.
+  built has primp 2.0.2 (image-ci run 50690070186). primp 2.0.3 reached PyPI on 2026-12-24 14:51 UTC,
+  but the build runs uv in the base's /opt/hermes, whose pyproject.toml sets `exclude-newer = "3 days"`,
+  so a woow2 built on a host from 2026-12-27 14:51 UTC on has 2.0.3 (as a CI rebuild of the same source
+  on 2026-12-27 did, run 52175428175), while one built before has 2.0.2 (a test host's woow2, built
+  2026-12-25, has 2.0.2). Hosts build the image themselves, so two hosts on the same tag could run
+  different primp; on a host whose woow2 has 2.0.3, upgrading to woow5 moves primp back from 2.0.3 to
+  2.0.2.
   ddgs and primp are now installed from `container/deps/ddgs.txt` with
   `--require-hashes --no-deps --no-cache` at the versions of the release CI's woow2 (ddgs 9.16.0,
   primp 2.0.2; the same as HA, whose published 0.1.21 image has them); `click` and `lxml`, which ddgs
@@ -47,8 +50,8 @@ lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with th
   the install and fails the build when a version, a doubled package or an unpinned requirement drifts,
   or when the uv download cache exists; the last build proof also refuses `/root/.cache/uv`. The old
   install line (no `--no-cache`, uv's default cache under root's home) leaves the download cache there
-  with nothing reading it: about 1.7 MB in the HA add-on 0.1.21 image, which has the same line and
-  base (not measured on a Podman image). The primp hash is the amd64
+  with nothing reading it: 17.6 MB (61 files) in the woow2 and woow3 images built on a test host, and
+  about 1.7 MB in the HA add-on 0.1.21 image, which has the same line and base. The primp hash is the amd64
   (`cp310-abi3` manylinux x86_64) wheel only, like the image. A base bump that changes click or lxml
   stops the build at check-deps until `ddgs-base.txt` is updated.
 - Tests: `tests/first-config-test.sh` adds the pre-woow5 volume (only the missing defaults set, before

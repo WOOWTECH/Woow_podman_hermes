@@ -3,8 +3,8 @@
 
 Up to woow5 the Containerfile pinned only `ddgs==9.16.0`; its HTTP client primp was resolved at build
 time, so the woow2 the release CI built has primp 2.0.2 (image-ci run 50690070186), while a woow2
-built after primp 2.0.3 reached PyPI on 2026-12-24 has 2.0.3 (a CI rebuild of the same source on
-2026-12-27 got it, run 52175428175). woow-provision makes ddgs the default web search
+built three days after primp 2.0.3 reached PyPI on 2026-12-24 (the base's uv `exclude-newer`) has 2.0.3
+(a CI rebuild of the same source on 2026-12-27 got it, run 52175428175). woow-provision makes ddgs the default web search
 backend. This test checks, without podman:
   * the Containerfile installs exactly deps/ddgs.txt, hash-checked, without resolving dependencies and
     without a uv cache, runs deps/check-deps.py right after, and the build proofs refuse the cache;
