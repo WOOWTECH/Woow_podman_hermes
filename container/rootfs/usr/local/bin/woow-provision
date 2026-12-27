@@ -1,29 +1,62 @@
 #!/usr/bin/env bash
-# Post-start provisioning, run by hermes-provision.service as
-#   podman exec hermes-agent /usr/local/bin/woow-provision --wait 300
+# Provisioning of the live config, in two places:
+#   --pre-start   cont-init.d/05-woow-first-config, on the first start only (no stamp yet), before s6
+#                 starts the dashboard and the CLI `gateway run`
+#   --wait N      hermes-provision.service after every start:
+#                   podman exec hermes-agent /usr/local/bin/woow-provision --wait 900
 # Replaces deploy.sh step 8 (tools, plugins) and step 9 (model routes), and writes the defaults the
 # Home Assistant add-on writes from its s6 woow-provision service (container/patches/PROVENANCE).
-# Needs the gateway up: `hermes tools`/`plugins`/`config` act on the live HERMES_HOME.
+#
+# Why the first start runs before the services: `hermes tools enable` and `hermes config set` load the
+# whole config.yaml, change one branch and write the whole file back, without checking whether someone
+# wrote it meanwhile. A Dashboard plugin install/enable commits plugins.enabled with such a check, but
+# the CLI writers ignore it. Run after the start on fresh data, they landed 5-30 s after the Dashboard
+# answered and erased a plugin a member had just installed with "enable" (200, enabled:true, then
+# PLUGIN_DISABLED; r19 F6 on the HA add-on, which vendors this script). Before the services, the only
+# other writer is the default plugins pass stage2 (01-hermes-setup) may leave running in the
+# background; --pre-start waits for its installer lock. Later starts find the stamp and the values and
+# write nothing, except fix-model-routes.py when routes are missing and a default whose value a member
+# cleared (both rare; they keep the old timing).
 set -euo pipefail
 DATA=/opt/data
 CFG="$DATA/config.yaml"
 POLICY_STAMP="$DATA/.woow-policy-v1"
-wait_s=0
-[[ ${1:-} == --wait ]] && wait_s=${2:-300}
+wait_s=0 mode=post me=woow-provision
+case ${1:-} in
+  --wait) wait_s=${2:-300} ;;
+  --pre-start) mode=pre me="woow-provision --pre-start" ;;
+esac
 hermes_cli() { /opt/hermes/.venv/bin/hermes "$@"; }
 
-# Wait before dropping to the hermes user: hermes-provision.service execs this the moment the
-# container starts, when stage2 may not have remapped hermes to HERMES_UID yet. A drop that early
-# stays uid 10000 for the whole run and cannot enter /opt/data (0700, uid 1000), which then reads as
-# "config.yaml missing". A healthy gateway means stage2 has finished.
-for ((i = 0; i < wait_s; i += 5)); do
-  curl -fsS -o /dev/null http://127.0.0.1:8642/health && break
-  sleep 5
-done
-curl -fsS -o /dev/null http://127.0.0.1:8642/health || { echo "gateway not healthy after ${wait_s}s" >&2; exit 1; }
-# `podman exec` runs as container root. deploy.sh edited config.yaml with `sed -i` as root, which
-# replaces the file and leaves it root-owned; run everything as the hermes user instead.
+if [[ $mode == post ]]; then
+  # Wait before dropping to the hermes user: hermes-provision.service execs this the moment the
+  # container starts, when stage2 may not have remapped hermes to HERMES_UID yet. A drop that early
+  # stays uid 10000 for the whole run and cannot enter /opt/data (0700, uid 1000), which then reads as
+  # "config.yaml missing". A healthy gateway means stage2 has finished. (--pre-start runs from
+  # cont-init.d, after stage2.)
+  for ((i = 0; i < wait_s; i += 5)); do
+    curl -fsS -o /dev/null http://127.0.0.1:8642/health && break
+    sleep 5
+  done
+  curl -fsS -o /dev/null http://127.0.0.1:8642/health || { echo "gateway not healthy after ${wait_s}s" >&2; exit 1; }
+fi
+# `podman exec` and cont-init run as container root. deploy.sh edited config.yaml with `sed -i` as
+# root, which replaces the file and leaves it root-owned; run everything as the hermes user instead.
 if [[ $(id -u) -eq 0 ]]; then exec /command/s6-setuidgid hermes "$0" "$@"; fi
+if [[ $mode == pre ]]; then
+  # First start only: a later start leaves everything to hermes-provision.service (each `config get`
+  # costs seconds, and the Dashboard waits for this hook).
+  [[ -f $POLICY_STAMP ]] && exit 0
+  [[ -f $CFG ]] || { echo "$me: $CFG missing before the services start" >&2; exit 1; }
+  # The default plugins pass commits plugins.enabled when it is done; the writers below would undo
+  # it the same way, so wait until it lets go of the installer lock (every unattended installer
+  # holds it). Still held after 180 s: fail, and the service does all of this after the start.
+  # shellcheck disable=SC2016
+  /opt/hermes/.venv/bin/python3 -c 'import sys
+from hermes_cli.default_plugins import installer_lock
+with installer_lock(float(sys.argv[1])):
+    pass' 180 || { echo "$me: a default plugin install still holds the installer lock" >&2; exit 1; }
+fi
 [[ -f $CFG ]] || { echo "$CFG missing after gateway start" >&2; exit 1; }
 
 # One-time setup (deploy.sh step 8): enable the WOOWTECH tools and plugins. Guarded by a stamp so a
@@ -38,7 +71,7 @@ if [[ ! -f $POLICY_STAMP ]]; then
   for t in video context_engine; do hermes_cli tools enable "$t"; done
   for p in disk-cleanup security-guidance; do hermes_cli plugins enable "$p"; done
   touch "$POLICY_STAMP"
-  echo "woow-provision: tools and plugins enabled"
+  echo "$me: tools and plugins enabled"
 fi
 
 # deploy.sh step 9: idempotent, only adds missing @openai:/@openai-api: routes.
@@ -59,7 +92,7 @@ set_default() {
   cat "$diagnostics" >&2
   rm -f "$diagnostics"
   if [[ -z $current ]]; then
-    hermes_cli config set "$1" "$2" >/dev/null && echo "woow-provision: set $1 = $2"
+    hermes_cli config set "$1" "$2" >/dev/null && echo "$me: set $1 = $2"
   fi
 }
 # The gateway turns the webhook receiver on from WEBHOOK_ENABLED, but the dashboard's Webhooks page

@@ -32,6 +32,18 @@ Pins plugin tag `v0.1.5-rc.6` (`d16b7ec0`, same tree as the reviewed candidate `
     r5 manifests from GitHub.
   - Exercised on a Podman test host with a real rc5 profile: update, restart on r5 without a start
     request, rollback to rc5/r4, update again; pairing identity unchanged.
+- Fix (r19 F6): on a brand-new volume, a plugin installed with "enable" in the Dashboard right after the
+  first start could end up disabled (200 `enabled: true`, then `PLUGIN_DISABLED`). `hermes tools enable`
+  and `hermes config set`, which hermes-provision.service ran 5-30 s after the Dashboard answered,
+  rewrite the whole `config.yaml` without checking for a change made meanwhile. New
+  `cont-init.d/05-woow-first-config` runs `woow-provision --pre-start` on the first start only (no
+  stamp yet): it waits for the default plugins pass's installer lock, then does the same tools,
+  plugins, model-route and default writes before s6 starts the Dashboard and the gateway. The service
+  then writes nothing; it still covers a failed or timed-out hook (never stops the container). The
+  defaults keep reading the value from stdout only, so upstream's "install out of sync" stderr warning
+  does not make a missing key look set. The first start answers about the length of those writes
+  later; later starts are unchanged. `tests/first-config-test.sh` (repo-checks) and image-test F6 (a
+  Dashboard API install the moment it answers, plus a no-op-hook control reported as INFO) cover it.
 - Image CI: the upgrade and runtime rehearsals start from the published woow2 (woow1 stays the launcher
   negative control). The runtime lane adds rollback refusals (no retained runtime, wrong Paseo CLI
   version), a completed rollback that keeps r5, and a second update back to rc6.

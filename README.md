@@ -26,7 +26,9 @@ whether the MCP OAuth patches were actually applied.
 Everything that touched the image now happens at build time in `container/Containerfile`, where a moved
 patch anchor or a changed download **fails the build**. Everything that touches the data volume happens in
 in-image provisioning scripts: at boot (`cont-init.d/020-woow-provision`, `cont-init.d/03-woow-dotenv`)
-and after the gateway is healthy (`hermes-provision.service` → `/usr/local/bin/woow-provision`).
+and after the gateway is healthy (`hermes-provision.service` → `/usr/local/bin/woow-provision`). On a
+fresh volume `cont-init.d/05-woow-first-config` runs the same one-time config writes before the Dashboard
+starts, so they cannot overwrite a plugin enabled in the Dashboard right after the first start.
 
 The image and its provisioning follow the
 [Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on) (Hermes core 0.23.6 candidate): the same

@@ -26,15 +26,17 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck
           shellcheck -s bash container/rootfs/usr/local/bin/woow-provision container/rootfs/etc/cont-init.d/020-woow-provision \
-            container/rootfs/etc/cont-init.d/03-woow-dotenv container/rootfs/etc/cont-init.d/04-woow-paseo-origin
+            container/rootfs/etc/cont-init.d/03-woow-dotenv container/rootfs/etc/cont-init.d/04-woow-paseo-origin \
+            container/rootfs/etc/cont-init.d/05-woow-first-config tests/first-config-test.sh
 
       - name: python syntax of the image patches
         run: python3 -m py_compile container/patches/*.py container/fix-model-routes.py container/vendor/paseo/*.py container/rootfs/opt/woow/paseo_origin.py
 
-      - name: In-image provisioning behaviour (fix-model-routes exit codes)
+      - name: In-image provisioning behaviour (fix-model-routes exit codes, first-start writes before the services)
         run: |
           tests/provisioning-test.sh
           tests/provision-defaults.sh
+          tests/first-config-test.sh
 
       - name: Build, unit and provisioning contract (no image)
         run: |

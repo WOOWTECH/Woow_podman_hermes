@@ -22,6 +22,8 @@ webhook 接收器）以 rootless Podman
 現在所有動到映像的步驟都在建置期由 `container/Containerfile` 完成，錨點消失或下載內容改變都會**讓建置失敗**。
 所有動到資料卷的步驟則由映像內的佈建腳本負責：開機時（`cont-init.d/020-woow-provision`、
 `cont-init.d/03-woow-dotenv`），以及 gateway 健康後（`hermes-provision.service` → `/usr/local/bin/woow-provision`）。
+全新資料卷第一次啟動時，`cont-init.d/05-woow-first-config` 會在 Dashboard 啟動前先做同樣的一次性設定寫入，
+所以不會蓋掉剛開機就在 Dashboard 啟用的插件。
 
 映像與佈建對齊 [Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on)（Hermes core 0.23.6 候選版）：
 相同的上游基底、修補、預設值與 Paseo 主機介面，只少了 HA 才有的部分（Ingress、Supervisor token 邊界）。

@@ -11,6 +11,10 @@
 # B1 boot on a fresh volume: s6 is PID 1, the gateway and the dashboard answer, both run as uid 1000
 # B2 woow-provision (what hermes-provision.service runs) exits 0, twice, and writes its defaults;
 #    upstream's approval defaults (smart, cron/unattended deny) are left alone
+# F6 on a brand-new volume a member installs a plugin from the Dashboard API (enable) the moment the
+#    Dashboard answers, while hermes-provision.service runs: the plugin stays enabled, the first-start
+#    writes ran before the services (cont-init 05-woow-first-config) and the service wrote nothing.
+#    The same drill with that hook replaced by a no-op is printed as INFO (a race: not gated)
 # B3 /opt/data/.env: a key from the env file (MiniMax, LiteLLM) is applied once; a key edited in the dashboard survives
 #    a restart; a changed env-file value is applied; secrets the unit manages are stripped
 # B4 a dashboard login survives a restart (HERMES_DASHBOARD_BASIC_AUTH_SECRET)
@@ -49,8 +53,8 @@ check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/hermes-image-test.XXXXXX")
 chmod 700 "$T"
 cleanup() {
-  podman rm -f -t 10 "$PFX-race" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" "$PFX-gc" "$PFX-approval" "$PFX-mobile" >/dev/null 2>&1 || true
-  podman volume rm -f "$PFX-data-race" "$PFX-data" "$PFX-data-uid1000" "$PFX-data-paseo" >/dev/null 2>&1 || true
+  podman rm -f -t 10 "$PFX-race" "$PFX-f6" "$PFX-f6c" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" "$PFX-gc" "$PFX-approval" "$PFX-mobile" >/dev/null 2>&1 || true
+  podman volume rm -f "$PFX-data-race" "$PFX-data-f6" "$PFX-data-f6c" "$PFX-data" "$PFX-data-uid1000" "$PFX-data-paseo" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
 trap cleanup EXIT
@@ -87,9 +91,9 @@ start() { # start <name> <volume>
     -v "$2:/opt/data" "$IMAGE" gateway run >/dev/null || return 1
   wait_up "$1"
 }
-wait_up() {
+wait_up() { # up to 300 s: a first start also runs 05-woow-first-config before the services (F6)
   local i
-  for ((i = 0; i < 60; i++)); do
+  for ((i = 0; i < 100; i++)); do
     podman exec "$1" curl -fsS -o /dev/null http://127.0.0.1:8642/health 2>/dev/null \
       && podman exec "$1" curl -fsS -o /dev/null http://127.0.0.1:9119/login 2>/dev/null && return 0
     sleep 3
@@ -111,6 +115,95 @@ podman run -d --name "$C" --env-file "$T/env" --memory=4g --shm-size=1g \
 check "B2 woow-provision exits 0 when it starts with the container" podman exec "$C" /usr/local/bin/woow-provision --wait 300
 podman rm -f -t 10 "$C" >/dev/null 2>&1
 podman volume rm -f "$PFX-data-race" >/dev/null 2>&1
+
+# ---- F6 ------------------------------------------------------------------------------------------
+# `hermes tools enable` / `config set` rewrite the whole config.yaml without looking at a plugin
+# enable committed meanwhile. Run by the service after the start on fresh data, they erased a plugin
+# a member had just installed with "enable" (200 enabled:true, then PLUGIN_DISABLED, plugin API 404).
+# The drill: a fresh volume, hermes-provision.service's exec started with the container, and the
+# member's Dashboard install (the reviewed rc6 commit, enable:true) the moment /login answers.
+F6_REF=$(sed -n 's/^target=//p' "$REPO/docs/agent-connect-rc6-update.sh")
+f6_install='import json,os,sys,time,urllib.error,urllib.request as u
+def call(path,body=None,cookie=None,timeout=60):
+    h={"Content-Type":"application/json"}
+    if cookie: h["Cookie"]=cookie
+    r=u.Request("http://127.0.0.1:9119"+path,data=None if body is None else json.dumps(body).encode(),headers=h)
+    try: resp=u.urlopen(r,timeout=timeout)
+    except urllib.error.HTTPError as e: resp=e
+    return resp.status,resp.headers,resp.read()
+for _ in range(30):
+    login,hd,_=call("/auth/password-login",{"provider":"basic","username":"admin","password":os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"],"next":"/"})
+    if login==200: break
+    time.sleep(1)
+cookie="; ".join(x.split(";")[0] for x in hd.get_all("Set-Cookie") or [])
+open("/tmp/f6-cookie","w").write(cookie)
+t0=time.time()
+st,_,raw=call("/api/dashboard/agent-plugins/install",{"identifier":"WOOWTECH/hermes-paseo-plugin","ref":sys.argv[1],"enable":True,"force":False},cookie,timeout=600)
+try: r=json.loads(raw)
+except ValueError: r={}
+print(json.dumps({"login":login,"status":st,"seconds":round(time.time()-t0,1),**{k:r.get(k) for k in ("ok","plugin_name","enabled","kept_disabled","error","detail")}}))'
+f6_sel='import json
+from hermes_constants import get_hermes_home
+from pm.plugins_state import read_home_selection
+s=(read_home_selection(get_hermes_home()) or {}).get("plugins") or {}
+print(json.dumps(sorted(s.get("enabled") or [])))'
+# f6_drill <container> <volume> [podman run args...]: sets F6_UP F6_INSTALL F6_SEL1 F6_PROV_RC F6_SEL2 F6_STATUS
+f6_drill() {
+  local c=$1 v=$2 i t0 prov
+  shift 2
+  podman volume create "$v" >/dev/null
+  t0=$SECONDS
+  podman run -d --name "$c" --env-file "$T/env" --memory=4g --shm-size=1g "$@" \
+    -v "$v:/opt/data" "$IMAGE" gateway run >/dev/null
+  podman exec "$c" /usr/local/bin/woow-provision --wait 300 >"$T/$c-provision.log" 2>&1 &
+  prov=$!
+  F6_UP=-1
+  for ((i = 0; i < 300; i++)); do
+    podman exec "$c" curl -fsS -o /dev/null http://127.0.0.1:9119/login 2>/dev/null && { F6_UP=$((SECONDS - t0)); break; }
+    sleep 1
+  done
+  F6_INSTALL=$(podman exec "$c" /opt/hermes/.venv/bin/python -c "$f6_install" "$F6_REF" 2>/dev/null | tail -1)
+  F6_SEL1=$(podman exec -u hermes "$c" /opt/hermes/.venv/bin/python -c "$f6_sel" 2>/dev/null | tail -1)
+  wait "$prov"; F6_PROV_RC=$?
+  sleep 5
+  F6_SEL2=$(podman exec -u hermes "$c" /opt/hermes/.venv/bin/python -c "$f6_sel" 2>/dev/null | tail -1)
+  # shellcheck disable=SC2016 # expanded by the container's sh
+  F6_STATUS=$(podman exec "$c" sh -c 'curl -s -o /dev/null -w "%{http_code}" -H "Cookie: $(cat /tmp/f6-cookie)" http://127.0.0.1:9119/api/plugins/hermes-paseo/status' 2>/dev/null)
+  podman logs "$c" >"$T/$c-container.log" 2>&1
+  printf 'INFO %s: dashboard up after %ss; install %s; enabled right after %s; after the service %s; status %s\n' \
+    "$c" "$F6_UP" "$F6_INSTALL" "$F6_SEL1" "$F6_SEL2" "$F6_STATUS"
+}
+has() { python3 -c 'import json,sys; s=json.loads(sys.argv[1] or "[]"); sys.exit(0 if all(n in s for n in sys.argv[2:]) else 1)' "$@" 2>/dev/null; }
+subset() { python3 -c 'import json,sys; a=json.loads(sys.argv[1] or "null"); b=json.loads(sys.argv[2] or "[]"); sys.exit(0 if a is not None and set(a) <= set(b) else 1)' "$1" "$2" 2>/dev/null; }
+write_env "imagetest-minimax-f6"
+
+# Control: the image without the hook (a no-op in its place), i.e. the service does the first-start
+# writes after the start as before. A race, so only reported.
+printf '#!/bin/sh\nexit 0\n' >"$T/f6-noop-hook" && chmod 755 "$T/f6-noop-hook"
+f6_drill "$PFX-f6c" "$PFX-data-f6c" -v "$T/f6-noop-hook:/etc/cont-init.d/05-woow-first-config:ro"
+if has "$F6_SEL2" hermes-paseo; then f6c=kept; else f6c=LOST; fi
+printf 'INFO F6 control without 05-woow-first-config: the plugin was %s (service wrote: %s)\n' "$f6c" \
+  "$(grep -cE 'tools and plugins enabled|: set ' "$T/$PFX-f6c-provision.log") lines"
+podman rm -f -t 10 "$PFX-f6c" >/dev/null 2>&1
+podman volume rm -f "$PFX-data-f6c" >/dev/null 2>&1
+
+f6_drill "$PFX-f6" "$PFX-data-f6"
+check "F6 the Dashboard answers on a fresh volume" test "$F6_UP" -ge 0
+installed() { python3 -c 'import json,sys; r=json.loads(sys.argv[1] or "{}"); sys.exit(0 if r.get("status")==200 and r.get("enabled") is True else 1)' "$F6_INSTALL" 2>/dev/null; }
+check "F6 the install answered 200 with enabled:true" installed
+check "F6 hermes-paseo is in plugins.enabled right after the install" has "$F6_SEL1" hermes-paseo
+check "F6 woow-provision (hermes-provision.service) exits 0" test "$F6_PROV_RC" = 0
+check "F6 the first-start writes ran before the services (cont-init 05-woow-first-config)" \
+  grep -qF 'woow-provision --pre-start: tools and plugins enabled' "$T/$PFX-f6-container.log"
+check "F6 ... and set the defaults there" grep -qF 'woow-provision --pre-start: set platforms.webhook.enabled = true' "$T/$PFX-f6-container.log"
+check "F6 the service wrote nothing after the start (no tools/plugins enable, no config set)" \
+  bash -c '! grep -qE "tools and plugins enabled|: set " "$1"' _ "$T/$PFX-f6-provision.log"
+check "F6 hermes-paseo is still enabled after the service finished" has "$F6_SEL2" hermes-paseo
+check "F6 every plugin enabled right after the install is still enabled (defaults kept too)" subset "$F6_SEL1" "$F6_SEL2"
+check "F6 disk-cleanup and security-guidance are enabled" has "$F6_SEL2" disk-cleanup security-guidance
+check "F6 the plugin answers its status route (not 404 PLUGIN not found)" test "$F6_STATUS" = 200
+podman rm -f -t 10 "$PFX-f6" >/dev/null 2>&1
+podman volume rm -f "$PFX-data-f6" >/dev/null 2>&1
 
 # ---- B1 ------------------------------------------------------------------------------------------
 podman volume create "$PFX-data" >/dev/null

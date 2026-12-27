@@ -22,6 +22,10 @@ Local changes:
 - 020-woow-provision: unchanged logic; also removes the /opt/data/ui-tui copy that 0.20.0 made.
 - woow-provision: the HA s6 longrun's set_default block (webhook platform, web search/extract
   backends, browser backend) is folded in, because here hermes-provision.service runs it.
+- woow-provision --pre-start and cont-init.d/05-woow-first-config (r19 F6, Podman only): on the first
+  start the same tools/plugins/defaults writes run before the services, after the installer lock of
+  the default plugins pass; hermes-provision.service then finds the stamp and the values. The HA
+  add-on fixes the same race with its own cont-init hook (035-woow-first-config).
 - tests: paths point at container/patches/ and tests/fixtures/; run-scoped-prompt-gc-image.py uses
   podman and needs --image (there is no published image to pin); test-approval-gate.py's usage line.
 
