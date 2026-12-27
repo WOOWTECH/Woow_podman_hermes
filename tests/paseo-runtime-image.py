@@ -140,8 +140,14 @@ def refused(label, stage, plugin, expected):
 
 
 def rollback(home, plugin, state, snapshot):
-    stages = sorted(home.glob(STAGES))
-    assert len(stages) == 1, "rollback starts from the single update stage"
+    global CURRENT_CHECK
+    CURRENT_CHECK = "rollback stage selection"
+    def completed():
+        return sorted((p for p in home.glob(STAGES) if (p / "checkpoint").is_file()
+                       and (p / "checkpoint").read_text().strip() == "complete"), key=lambda p: p.stat().st_mtime_ns)
+    # The legacy phase's refused run leaves its own (incomplete) stage; only a complete one may be rolled back.
+    stages = completed()
+    assert len(stages) == 1, "rollback starts from the single completed update stage"
     stage = stages[0]
     assert (stage / "target-commit").read_text().strip() == TARGET
     assert (stage / "previous-commit").read_text().strip() == RC3
@@ -167,8 +173,8 @@ def rollback(home, plugin, state, snapshot):
     # The same checkout goes forward again with the normal recipe (r5 is re-verified, not rebuilt).
     run("rc6 update again after rollback", "sh", RECIPE, timeout=720)
     assert run("rc6 source restored", "git", "-C", str(plugin), "rev-parse", "HEAD") == TARGET
-    stages = sorted(home.glob(STAGES), key=lambda p: p.stat().st_mtime_ns)
-    assert len(stages) == 2 and (stages[-1] / "checkpoint").read_text().strip() == "complete"
+    stages = completed()
+    assert len(stages) == 2 and stages[0] == stage, "the second update completes in a new stage"
     assert json.loads((stages[-1] / "audit.json").read_text())["metadata"]["vulnerabilities"]["total"] == 0
     assert plugin.stat().st_ino == snapshot["inode"]
     assert all(digest(Path(p)) == value for p, value in snapshot["files"].items())
