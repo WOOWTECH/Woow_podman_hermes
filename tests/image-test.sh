@@ -204,6 +204,7 @@ check "F6 disk-cleanup and security-guidance are enabled" has "$F6_SEL2" disk-cl
 check "F6 the plugin answers its status route (not 404 PLUGIN not found)" test "$F6_STATUS" = 200
 podman rm -f -t 10 "$PFX-f6" >/dev/null 2>&1
 podman volume rm -f "$PFX-data-f6" >/dev/null 2>&1
+write_env "imagetest-minimax-1"   # B1-B4 expect the env file the B2 race used
 
 # ---- B1 ------------------------------------------------------------------------------------------
 podman volume create "$PFX-data" >/dev/null
