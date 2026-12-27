@@ -3,6 +3,8 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 eval "$(sed -n '/^set_default() {$/,/^}$/p' "$REPO/container/rootfs/usr/local/bin/woow-provision")"
+# shellcheck disable=SC2034 # read by the eval'd set_default
+me=woow-provision # the script's log prefix ("woow-provision --pre-start" in cont-init 05-woow-first-config)
 hermes_cli() {
   if [[ $2 == get ]]; then
     printf 'install out of sync (synthetic warning)\n' >&2
@@ -23,7 +25,7 @@ for CASE in missing empty manual false 0 error; do
   rc=0
   output=$(set_default approvals.mode smart 2>&1) || rc=$?
   case $CASE in
-    missing|empty) [[ $rc == 0 && $output == *'SET approvals.mode smart'* ]] || rc=99 ;;
+    missing|empty) [[ $rc == 0 && $output == *'SET approvals.mode smart'* && $output == *'woow-provision: set approvals.mode = smart'* ]] || rc=99 ;;
     error) [[ $rc == 2 && $output != *'SET '* ]] && rc=0 || rc=99 ;;
     *) [[ $rc == 0 && $output != *'SET '* ]] || rc=99 ;;
   esac
