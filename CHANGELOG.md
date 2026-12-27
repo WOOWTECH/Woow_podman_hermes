@@ -4,6 +4,50 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [0.23.6-quadlet.4] - unreleased
+
+Follows `v0.23.6-quadlet.3` / `v0.23.6-woow4` (PR #26, which this change is stacked on); proposes package
+`v0.23.6-quadlet.4` and local image `v0.23.6-woow5`. Core 0.23.6 commit, official base digest, the
+Agent Connect rc5 host bytes and the rc6 pin stay unchanged. Order with the other open changes:
+`v0.23.6-quadlet.2` / `v0.23.6-woow3` stays with the settings-page change (#25), which keeps that tag
+whichever of #25 and #26 lands first; this entry comes after both, so it needs no renumbering when #25
+lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with the normal
+`scripts/upgrade.sh`.
+
+- Fix (follow-up to r19 F6, seen on a Podman host in r23): on a volume made before this image, which has
+  the tools/plugins stamp `.woow-policy-v1` but lacks some of the four defaults (for example a value
+  unset on a woow2 volume, or a compose-era volume adopted by `migrate-legacy.sh`), woow4's
+  `hermes-provision.service` set them after the start, 28 and 35 s after the Dashboard answered on the
+  test host, with the same whole-file `config.yaml` rewrite F6 moved away from; a plugin a member
+  enabled in that window could still be lost. The defaults now have their own stamp,
+  `.woow-defaults-v1` (the same name as the Home Assistant add-on 0.1.22), and
+  `cont-init.d/05-woow-first-config` (`woow-provision --pre-start`) runs while either stamp is missing:
+  on the first start of woow5 on an older volume it fills only the missing defaults, before the
+  Dashboard starts, and writes the stamp. The service only does a step whose stamp is still missing,
+  i.e. when the hook failed or timed out (it keeps the old timing then); with both stamps it reads and
+  writes no default. The first start of woow5 on an existing volume answers a few seconds later (one
+  `config get` per default, plus a `config set` for each missing one); later starts are unchanged.
+  Behaviour change: a default a member cleared after the stamp stays cleared (woow4 set it again on
+  every start).
+- Fix: the hook's wait for the default plugins pass had a gap: stage2's background installer answers
+  `start_ready` before its child takes the installer lock, so the lock could be free for a moment while
+  the pass was still to come. `--pre-start` now first waits until no `hermes_cli.default_plugins` child
+  is alive (a foreground `ensure` is not one), then for the installer lock, within the same 180 s
+  (the Home Assistant add-on 0.1.22's `035-woow-first-config` does the same).
+- Tests: `tests/first-config-test.sh` adds the pre-woow5 volume (only the missing defaults set, before
+  the services; the service then reads none), a failing `config set` (no defaults stamp, the service
+  retries), a default cleared after both stamps, and the real installer wait with real `python3`
+  against a fake installer child (waited, bare child, foreground `ensure` not waited for, still alive
+  at the deadline: nothing written). Image CI `tests/image-test.sh` adds F6u: an old volume (made with
+  this image, two defaults unset, defaults stamp removed), the member's Dashboard install the moment
+  the Dashboard answers, then the gate: the hook set the two defaults, the service wrote 0 lines, the
+  plugin is still enabled and answers. Its control (hook replaced by a no-op) must show the service
+  writing after the start, so the gate is known to catch the old behaviour; whether the plugin got
+  lost there is a race and only printed as INFO. B2 and B6 also check the defaults stamp and that the
+  defaults a compose-era volume lacks are written before the services.
+- Docs: README (en/zh-TW), the unit comment and docs/upgrade-0.23.6.md describe the defaults stamp; the
+  README provisioning row no longer lists a browser default (removed in 0.23.6).
+
 ## [0.23.6-quadlet.3] - unreleased
 
 Pins plugin tag `v0.1.5-rc.6` (`d16b7ec0`, same tree as the reviewed candidate `1afcf354`) in

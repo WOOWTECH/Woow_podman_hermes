@@ -28,7 +28,9 @@ patch anchor or a changed download **fails the build**. Everything that touches 
 in-image provisioning scripts: at boot (`cont-init.d/020-woow-provision`, `cont-init.d/03-woow-dotenv`)
 and after the gateway is healthy (`hermes-provision.service` → `/usr/local/bin/woow-provision`). On a
 fresh volume `cont-init.d/05-woow-first-config` runs the same one-time config writes before the Dashboard
-starts, so they cannot overwrite a plugin enabled in the Dashboard right after the first start.
+starts, so they cannot overwrite a plugin enabled in the Dashboard right after the first start. On a volume
+made before image `v0.23.6-woow5` it writes the defaults that volume is missing the same way, once, on the
+first start of the new image.
 
 The image and its provisioning follow the
 [Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on) (Hermes core 0.23.6 candidate): the same
@@ -42,7 +44,7 @@ Supervisor token boundary). `container/patches/PROVENANCE` lists what was taken 
 | Agent | `hermes-agent` (unit `hermes-agent.service`) | `localhost/woow-hermes-agent:<tag>`, built here, `Pull=never`. Gateway 8642, dashboard 9119, webhook 8644, published on 127.0.0.1 by default. |
 | Database | `hermes-postgresql` (unit `hermes-postgres.service`) | `postgres:15.19` by digest, **no host port**. |
 | Cache | `hermes-redis` (unit `hermes-redis.service`) | `redis:7.4.11-alpine` by digest, **no host port**. |
-| Provisioning | `hermes-provision.service` | oneshot, `WantedBy=hermes-agent.service`: waits for `/health`, enables the WOOWTECH tools and plugins **once** (stamped), fixes the model routes, and writes the web/browser/webhook defaults where a key is still empty. |
+| Provisioning | `hermes-provision.service` | oneshot, `WantedBy=hermes-agent.service`: waits for `/health`, enables the WOOWTECH tools and plugins **once** (stamped), fixes the model routes, and writes the web/webhook defaults where a key is still empty (once, stamped). On a new volume, and on the first start of woow5 or later on an older one, `cont-init.d/05-woow-first-config` has already done this before the Dashboard started, so the service writes nothing. |
 | Network | `hermes` | private bridge. |
 | Volumes | `hermes-data`, `hermes-postgres-data`, `hermes-redis-data` | the agent's state (SQLite, sessions, skills, memories) is in `hermes-data`. |
 | Settings | `~/.config/hermes/hermes.env` (0600) | provider keys and the public URL. |
@@ -268,7 +270,7 @@ Steps after `install.sh` (or `upgrade.sh`):
    ```
 
    For an existing checkout, use the [staged rc6 update and rollback procedure](docs/agent-connect-rc6.md)
-   after upgrading to image `v0.23.6-woow4`. It checks the canonical host/runtime pair, prepares the new
+   after upgrading to image `v0.23.6-woow4` or later (current: `v0.23.6-woow5`). It checks the canonical host/runtime pair, prepares the new
    runtime from private staged source **before stopping** the old daemon, and fast-forwards the same clean
    checkout after success. Preserve state, pairing, selected target, existing admission/ledger controls and
    r4/r3/r2 rollback releases. Keep paused/disabled choices; do not use `plugins install --force` or bypass
