@@ -1,9 +1,5 @@
 # Agent Connect rc6 on Hermes 0.23.6
 
-> **PENDING until plugin `0.1.5-rc.6` is tagged.** The recipes pin the reviewed rc.6 candidate
-> (plugin PR #24 head). Do not run them on a real profile before the tag exists and
-> `tests/test-rc6-pin.py` passes against it.
-
 Package `v0.23.6-quadlet.3` / image `v0.23.6-woow4` bakes the rc5 host files
 (see [rc5](agent-connect-rc5.md)). rc6 keeps those four host files
 byte-for-byte, so the same image is the rc6 host image; no new host bytes are
@@ -128,11 +124,12 @@ podman exec --interactive --user hermes --env HOME=/opt/data --env HERMES_HOME=/
   unchanged throughout. Not covered: `scripts/upgrade.sh` with postgres/redis,
   a paired device and a model conversation.
 
-## Finalize (after `v0.1.5-rc.6` is tagged)
+## Pin
 
-1. `tests/test-rc6-pin.py` fails on the next run and names the tag commit.
-   Set `target=` in `docs/agent-connect-rc6-update.sh` to it (one line),
-   delete the `TODO(rc.6-tag)` line above it and the PENDING notice at the top
-   of this file. The same check re-reads that commit's host files and runtime
-   manifests; if they differ, this is no longer a re-key: review again.
-2. Let image CI run on the re-keyed head, then non-author review and owner merge.
+The recipes pin plugin tag `v0.1.5-rc.6`, commit `d16b7ec0` (the squash merge
+of plugin PR #24). Its tree is the tree of the reviewed candidate `1afcf354`
+that the test host and the earlier CI runs used, so the files are the same.
+`tests/test-rc6-pin.py` (repo-checks) keeps `target=` equal to the commit the
+tag points to and re-reads that commit's four host files and r5 runtime
+manifests from GitHub on every run; if either ever differs, this is no longer
+the reviewed rc6: review again.

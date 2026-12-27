@@ -10,8 +10,8 @@
 set -eu
 umask 077
 : "${HERMES_HOME:?set the existing profile HERMES_HOME}"
-# TODO(rc.6-tag): PENDING - replace with the full commit of tag v0.1.5-rc.6 and delete this line (candidate = plugin PR #24 head).
-target=1afcf35486ee3fa52900e200043f1eb20be6a5cf
+# Plugin tag v0.1.5-rc.6 (the squash merge of plugin PR #24; same tree as the reviewed candidate).
+target=d16b7ec0b6699aebf4bc1240ef0653777341dc51
 plugin=$HERMES_HOME/plugins/hermes-paseo
 test "$(id -u)" != 0
 test ! -L "$HERMES_HOME"

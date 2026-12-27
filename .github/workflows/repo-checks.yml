@@ -48,9 +48,8 @@ jobs:
           python3 tests/test-paseo-vendor.py
           python3 tests/test-paseo-origin.py
 
-      # The rc6 plugin commit is pinned once (docs/agent-connect-rc6-update.sh). Until tag v0.1.5-rc.6
-      # exists only the reviewed candidate is allowed (warning, PR stays draft); once it exists this step
-      # fails until target= is re-keyed to the tag commit. Host files and r5 manifests are re-read at the pin.
+      # The rc6 plugin commit is pinned once (docs/agent-connect-rc6-update.sh) and must equal the commit
+      # tag v0.1.5-rc.6 points to. Host files and r5 manifests are re-read at the pin.
       - name: Agent Connect rc6 pin (single line, published tag, baked host files, r5 manifests)
         env:
           PYTHONDONTWRITEBYTECODE: "1"

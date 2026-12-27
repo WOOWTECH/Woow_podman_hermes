@@ -6,8 +6,8 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [0.23.6-quadlet.3] - unreleased
 
-Draft: ships only after plugin `v0.1.5-rc.6` is tagged and `target=` in
-`docs/agent-connect-rc6-update.sh` is re-keyed to it (`tests/test-rc6-pin.py` enforces this).
+Pins plugin tag `v0.1.5-rc.6` (`d16b7ec0`, same tree as the reviewed candidate `1afcf354`) in
+`docs/agent-connect-rc6-update.sh`; `tests/test-rc6-pin.py` keeps the pin equal to the tag commit.
 
 - Propose package `v0.23.6-quadlet.3` and local image `v0.23.6-woow4`; core 0.23.6 commit and official
   base digest stay unchanged. `v0.23.6-quadlet.2` / `v0.23.6-woow3` stay with the separate settings-page
@@ -27,9 +27,9 @@ Draft: ships only after plugin `v0.1.5-rc.6` is tagged and `target=` in
     `priorRuntimeDirectory()` check (known prior lock, receipt, managed package name, Paseo CLI/server
     `0.11.2`); otherwise `RETAINED_RUNTIME_MISSING` with nothing stopped or changed.
   - The rc6 commit is pinned once (`target=` in the update recipe); the rollback reads it from the
-    staging directory and image CI from the recipe. `tests/test-rc6-pin.py` (repo-checks) allows only
-    the reviewed candidate until the tag exists, fails once the tag exists until the pin equals it, and
-    re-reads the pinned commit's host files and r5 manifests from GitHub.
+    staging directory and image CI from the recipe. `tests/test-rc6-pin.py` (repo-checks) requires the
+    pin to equal the commit tag `v0.1.5-rc.6` points to and re-reads the pinned commit's host files and
+    r5 manifests from GitHub.
   - Exercised on a Podman test host with a real rc5 profile: update, restart on r5 without a start
     request, rollback to rc5/r4, update again; pairing identity unchanged.
 - Image CI: the upgrade and runtime rehearsals start from the published woow2 (woow1 stays the launcher
