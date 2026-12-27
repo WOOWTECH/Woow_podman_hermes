@@ -48,6 +48,13 @@ jobs:
           python3 tests/test-paseo-vendor.py
           python3 tests/test-paseo-origin.py
 
+      # image-ci's upgrade rehearsal seeds a profile whose default plugins Hermes installs in a
+      # detached child; the seed must wait for it instead of hashing its .install-* staging tree.
+      - name: Upgrade rehearsal seed waits for the detached default-plugin installer (doubles, no image)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 tests/test-upgrade-seed-quiescence.py
+
       - name: A network or volume removed behind systemd's back is recreated (shims, no podman)
         run: tests/resource-recreate.sh
 
