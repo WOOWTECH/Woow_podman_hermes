@@ -2,7 +2,7 @@
 
 This follow-up proposes package `v0.23.6-quadlet.1` and local image
 `localhost/woow-hermes-agent:v0.23.6-woow2`, with canonical Agent Connect rc4
-host bytes. [Agent Connect preparation and rollback](agent-connect-rc4.md)
+host bytes; the next image bakes rc5 host bytes. [Agent Connect preparation and rollback](agent-connect-rc5.md)
 cover the optional plugin separately. The released `v0.23.6-quadlet` image
 `v0.23.6-woow1` uses the same core 0.23.6; its assets remain unchanged.
 The earlier `v0.23.4-quadlet` used core `v0.22.5-woow4`. Package and core versions

@@ -49,7 +49,7 @@ jobs:
         id: build
         run: scripts/build-image.sh --target slim
 
-      - name: Canonical rc4 native module forwarding and Dashboard PM bootstrap
+      - name: Canonical rc5 native module forwarding and Dashboard PM bootstrap
         id: launcher
         run: |
           podman run --rm --network none --read-only --cap-drop ALL --user 1000:1000 \
@@ -98,10 +98,10 @@ jobs:
             echo 'FAIL: negative control had runtime errors'; exit 1
           fi
 
-      - name: Normal rc4 runtime preparation, source update, audit and canonical retention fixtures
+      - name: Normal rc5 runtime preparation, source update, audit and canonical retention fixtures
         id: runtime
         env:
-          PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc4-runtime.json
+          PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc5-runtime.json
         run: |
           python3 tests/paseo-runtime-image.py --old localhost/woow-hermes-agent:v0.23.6-woow1 \
             --new localhost/woow-hermes-agent:v0.23.6-woow2
@@ -154,4 +154,4 @@ jobs:
             ${{ runner.temp }}/podman-upgrade-receipt.json
             ${{ runner.temp }}/podman-launcher.json
             ${{ runner.temp }}/podman-launcher-negative.json
-            ${{ runner.temp }}/podman-rc4-runtime.json
+            ${{ runner.temp }}/podman-rc5-runtime.json

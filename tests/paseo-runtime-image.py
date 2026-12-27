@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI-only normal rc4 preparation and the exact documented source-update recipe."""
+"""CI-only normal rc5 preparation (runtime r4, unchanged from rc4) and the exact documented source-update recipe."""
 import argparse
 import hashlib
 import json
@@ -11,7 +11,7 @@ import sys
 import uuid
 
 RC3 = "7b9c88d032672f688c88df222e384ce3bc1af2f2"
-RC4 = "1636226611225372090017deb583e4c3c9607bc8"
+RC5 = "862c154e49e3f43efbfc339aca8b348eb0c3d09e"
 REVISION = "0.11.2-r4-6ed7631fdc1b"
 LOCK = "6ed7631fdc1bcceb45c5e58602d223c2c29f981b1a07decbd5f469f614bbd380"
 CURRENT_CHECK = "initialization"
@@ -43,7 +43,7 @@ def inside(phase):
     home = Path("/opt/data")
     plugin = home / "plugins/hermes-paseo"
     state = home / "plugin-data/hermes-paseo"
-    snapshot_file = home / "rc4-update-snapshot.json"
+    snapshot_file = home / "rc5-update-snapshot.json"
     if phase == "legacy":
         plugin.parent.mkdir(parents=True, exist_ok=True)
         run("public plugin clone", "git", "clone", "--filter=blob:none", "--no-checkout",
@@ -57,7 +57,7 @@ def inside(phase):
         snapshot = {"files": {str(p): digest(p) for p in files}, "inode": plugin.stat().st_ino,
                     "git_config_mtime": (plugin / ".git/config").stat().st_mtime_ns}
         snapshot_file.write_text(json.dumps(snapshot))
-        result = subprocess.run(["sh", "/repo/docs/agent-connect-rc4-update.sh"], capture_output=True,
+        result = subprocess.run(["sh", "/repo/docs/agent-connect-rc5-update.sh"], capture_output=True,
                                 text=True, timeout=180)
         assert result.returncode != 0 and "HOST_PAIR_MISMATCH" in result.stderr, "old host must fail closed before preparation"
         assert run("legacy source unchanged", "git", "-C", str(plugin), "rev-parse", "HEAD") == RC3
@@ -66,8 +66,8 @@ def inside(phase):
         return {"legacy_host_pair_rejected": True, "source_and_identity_unchanged": True, "runtime_not_prepared": True}
 
     snapshot = json.loads(snapshot_file.read_text())
-    run("normal staged prepare-before-stop recipe", "sh", "/repo/docs/agent-connect-rc4-update.sh", timeout=720)
-    assert run("canonical source installed", "git", "-C", str(plugin), "rev-parse", "HEAD") == RC4
+    run("normal staged prepare-before-stop recipe", "sh", "/repo/docs/agent-connect-rc5-update.sh", timeout=720)
+    assert run("canonical source installed", "git", "-C", str(plugin), "rev-parse", "HEAD") == RC5
     assert plugin.stat().st_ino == snapshot["inode"]
     assert (plugin / ".git/config").stat().st_mtime_ns == snapshot["git_config_mtime"]
     assert all(digest(Path(p)) == value for p, value in snapshot["files"].items())
@@ -79,7 +79,7 @@ def inside(phase):
     receipt = json.loads((prepared / ".hermes-paseo-runtime.json").read_text())
     assert receipt["lockSha256"] == LOCK and receipt["revision"] == REVISION
     assert digest(prepared / "package-lock.json") == LOCK
-    audit_files = list(home.glob(".agent-connect-rc4-prepare.*/audit.json"))
+    audit_files = list(home.glob(".agent-connect-rc5-prepare.*/audit.json"))
     assert len(audit_files) == 1, "documented recipe must complete exactly one normal audit"
     audit = json.loads(audit_files[0].read_text())
     assert audit["metadata"]["vulnerabilities"]["total"] == 0
@@ -93,7 +93,7 @@ def inside(phase):
     failed = re.search(r"# fail (\d+)", fixtures)
     assert passed and failed and int(passed.group(1)) > 0 and int(failed.group(1)) == 0
     assert not run("tracked plugin source unchanged", "git", "-C", str(plugin), "status", "--porcelain", "--untracked-files=no")
-    return {"source_commit": RC4, "runtime_revision": REVISION, "normal_prepare_installed": True,
+    return {"source_commit": RC5, "runtime_revision": REVISION, "normal_prepare_installed": True,
             "audit_findings": 0, "canonical_locked_runtime_smoke": True,
             "canonical_runtime_fixture_passed": int(passed.group(1)), "canonical_runtime_fixture_failed": 0,
             "checkout_inode_config_and_identity_preserved": True, "paused_and_disabled_preserved": True,
@@ -111,7 +111,7 @@ def main():
             print(json.dumps(inside(args.inside), sort_keys=True))
         except Exception as error:
             diagnostic = {"check": CURRENT_CHECK, "error_type": type(error).__name__}
-            stages = sorted(Path("/opt/data").glob(".agent-connect-rc4-prepare.*"), key=lambda p: p.stat().st_mtime_ns)
+            stages = sorted(Path("/opt/data").glob(".agent-connect-rc5-prepare.*"), key=lambda p: p.stat().st_mtime_ns)
             if stages:
                 stage = stages[-1]
                 checkpoint = stage / "checkpoint"
@@ -129,7 +129,7 @@ def main():
             raise SystemExit(1)
         return
     assert args.old and args.new
-    prefix = "hermes-rc4-runtime-" + uuid.uuid4().hex[:12]
+    prefix = "hermes-rc5-runtime-" + uuid.uuid4().hex[:12]
     volume, container = prefix + "-data", prefix + "-probe"
     receipt = {"container": container, "volume": volume, "old": args.old, "new": args.new,
                "phase": "initialize", "passed": False, "cleaned": False, "actual_podman_host_tested": False}

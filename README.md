@@ -233,8 +233,9 @@ access policy in front of the tunnel.
 
 The image carries the canonical Paseo host adapter (`container/vendor/paseo`, the reviewed
 `host/` directory of [hermes-paseo-plugin](https://github.com/WOOWTECH/hermes-paseo-plugin)
-`0.1.5-rc.4`, hashes in `PROVENANCE.json`). It preserves the native Hermes 0.23.6 module launcher and PM bootstrap, and lets an enabled Paseo plugin reload the dashboard and
-stop its daemon before the plugin is disabled or removed. The plugin itself is **not** bundled: you
+`0.1.5-rc.5`, hashes in `PROVENANCE.json`). It preserves the native Hermes 0.23.6 module launcher and PM bootstrap, and lets an enabled Paseo plugin reload the dashboard and
+stop its daemon before the plugin is disabled or removed. Since rc5, turning the plugin off (Stop, Disable,
+Delete) from a dashboard opened at its own origin works without `HERMES_PASEO_EXTRA_ORIGIN`. The plugin itself is **not** bundled: you
 install it from the dashboard, and nothing is installed or enabled by an upgrade.
 
 Requirements:
@@ -252,20 +253,20 @@ Steps after `install.sh` (or `upgrade.sh`):
 1. Open the dashboard **from the public URL** (or from `HERMES_PASEO_EXTRA_ORIGIN`) and log in.
 2. **Plugins** → *Git URL or owner/repo*: `WOOWTECH/hermes-paseo-plugin`. Install and enable only after
    reviewing the source and permissions prompt. For a reproducible **new install**, use the released
-   `0.1.5-rc.4` commit (full SHA, not a tag) as the Hermes service user:
+   `0.1.5-rc.5` commit (full SHA, not a tag) as the Hermes service user:
 
    ```bash
    podman exec --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data --workdir /opt/data \
      hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin \
-     --ref 1636226611225372090017deb583e4c3c9607bc8 --enable
+     --ref 862c154e49e3f43efbfc339aca8b348eb0c3d09e --enable
    ```
 
-   For an existing checkout, use the [staged rc4 update procedure](docs/agent-connect-rc4.md).
+   For an existing checkout, use the [staged rc5 update procedure](docs/agent-connect-rc5.md).
    It checks the canonical host/runtime pair, prepares the new runtime from private staged source
    **before stopping** the old daemon, and fast-forwards the same clean checkout after success.
    Preserve state, pairing, selected target, existing admission/ledger controls and r3/r2 rollback
    releases. Keep paused/disabled choices; do not use `plugins install --force` or bypass admission.
-   The exact rc4 runtime is `0.11.2-r4-6ed7631fdc1b`, retaining Paseo CLI/server `0.11.2`.
+   The exact rc5 runtime is `0.11.2-r4-6ed7631fdc1b` (unchanged from rc4), retaining Paseo CLI/server `0.11.2`.
    Runtime `0.17.4` remains incompatible with Hermes.
 
 3. Open **Agent Connect**. The first start downloads the Paseo runtime; wait until the page says it is running.

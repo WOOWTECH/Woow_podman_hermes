@@ -206,8 +206,8 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
 ### Agent Connect（Paseo 協定）
 
 映像內含直接取自 canonical 發布來源的 Paseo 主機介面（`container/vendor/paseo`，即
-[hermes-paseo-plugin](https://github.com/WOOWTECH/hermes-paseo-plugin) `0.1.5-rc.4` 經審查的 `host/` 目錄，
-雜湊見 `PROVENANCE.json`）。它保留 Hermes 0.23.6 原生 module launcher／PM bootstrap，讓已啟用的插件重載 dashboard，並在停用或移除前停止 daemon。
+[hermes-paseo-plugin](https://github.com/WOOWTECH/hermes-paseo-plugin) `0.1.5-rc.5` 經審查的 `host/` 目錄，
+雜湊見 `PROVENANCE.json`）。它保留 Hermes 0.23.6 原生 module launcher／PM bootstrap，讓已啟用的插件重載 dashboard，並在停用或移除前停止 daemon。rc5 起，從 dashboard 自己的網址關閉插件（停止、停用、移除）不必再設 `HERMES_PASEO_EXTRA_ORIGIN`。
 插件本身**不隨映像附帶**：由使用者在 dashboard 安裝，升級也不會自動安裝或啟用。
 
 需求：
@@ -222,19 +222,19 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
 
 1. **從公開網址**（或 `HERMES_PASEO_EXTRA_ORIGIN`）開啟 dashboard 並登入。
 2. **Plugins** → *Git URL or owner/repo* 填 `WOOWTECH/hermes-paseo-plugin`；核對來源與權限提示後才安裝並啟用。
-   要可重現地**新安裝**，請以 Hermes 服務使用者和已發布 `0.1.5-rc.4` 的完整 commit SHA（不能用 tag）執行：
+   要可重現地**新安裝**，請以 Hermes 服務使用者和已發布 `0.1.5-rc.5` 的完整 commit SHA（不能用 tag）執行：
 
    ```bash
    podman exec --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data --workdir /opt/data \
      hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin \
-     --ref 1636226611225372090017deb583e4c3c9607bc8 --enable
+     --ref 862c154e49e3f43efbfc339aca8b348eb0c3d09e --enable
    ```
 
-   既有 checkout 請依[rc4 分階段升級程序](docs/agent-connect-rc4.md)處理：核對 canonical host／runtime
+   既有 checkout 請依[rc5 分階段升級程序](docs/agent-connect-rc5.md)處理：核對 canonical host／runtime
    pair，以私有 staging source 先準備新 runtime，確認成功**才停止**舊 daemon，再對同一個乾淨 checkout
    執行 fast-forward。保留狀態、配對、所選標的、原有 admission／ledger，以及 r3／r2 回復資料。
-   保留暫停／停用選擇；禁止 `plugins install --force` 或繞過 admission。rc4 runtime 固定為
-   `0.11.2-r4-6ed7631fdc1b`，Paseo CLI／server 仍為 `0.11.2`；`0.17.4` 仍與 Hermes 不相容。
+   保留暫停／停用選擇；禁止 `plugins install --force` 或繞過 admission。rc5 runtime 固定為
+   `0.11.2-r4-6ed7631fdc1b`（和 rc4 相同），Paseo CLI／server 仍為 `0.11.2`；`0.17.4` 仍與 Hermes 不相容。
 
 3. 點 **Agent Connect**。首次啟動會下載 Paseo runtime，請等頁面顯示已啟動。更新既有插件後請按 **重載 Dashboard**，載入已核對的新來源。
 4. 產生配對連結，點 **開啟 Agent Connect**，在 Paseo 官方介面按 **Connect**。配對連結具有存取能力，請勿公開。新裝置請先新增

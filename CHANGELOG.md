@@ -4,6 +4,16 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+- Bake the canonical Agent Connect `0.1.5-rc.5` host files from
+  `862c154e49e3f43efbfc339aca8b348eb0c3d09e` byte-for-byte (only `dashboard_control.py`
+  changes, `542cb4cd…` → `10a3e345…`): Stop, Disable and Delete also accept a browser-attested
+  same-origin request, so they work without `HERMES_PASEO_EXTRA_ORIGIN`. The HA Ingress proof
+  stays inactive. Runtime stays `0.11.2-r4-6ed7631fdc1b`.
+- Pin new installs and the staged update recipe to rc5 (`docs/agent-connect-rc5.md`,
+  `docs/agent-connect-rc5-update.sh`); the image CI rehearses the recipe from rc3 to rc5.
+- **Not released yet:** the release that ships this must propose the next local image tag
+  (after `v0.23.6-woow2`) and package version; hosts never rebuild an existing tag.
+  Plugin rc6 (runtime r5) needs its own review after it is released.
 - Docs: describe Hermes 0.23.6 (checked against upstream `a6d60eda`) where the README,
   README_zh-TW and the unit comments still described v0.22.5: dashboard `Host` acceptance on
   the `0.0.0.0` bind, `HERMES_DASHBOARD_INSECURE`/`_TUI`, the default uid 10000 and stage2's
