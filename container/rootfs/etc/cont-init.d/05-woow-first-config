@@ -1,12 +1,14 @@
 #!/command/with-contenv bash
 # shellcheck shell=bash
-# First-start config writes before s6 starts the dashboard and the CLI `gateway run` (r19 F6): see
+# One-time config writes before s6 starts the dashboard and the CLI `gateway run` (r19 F6): see
 # the header of /usr/local/bin/woow-provision. Runs after stage2 (01-hermes-setup) and the other
-# boot hooks, so the account remap, .env and the Paseo origin are final. Later starts exit at once.
+# boot hooks, so the account remap, .env and the Paseo origin are final. It writes on the first start
+# of a new volume, and on the first start of woow5 or later on an older volume (only the defaults it
+# is missing). Once both stamps are there, later starts exit at once.
 #
 # Never stops the container (S6_BEHAVIOUR_IF_STAGE2_FAILS=2 would stop it on a non-zero exit): on any
-# failure, or a default plugin install still running after 180 s, the stamp stays absent and
-# hermes-provision.service does the same work after the start, as before.
+# failure, or a default plugin install still running after 180 s, the stamp of the unfinished step
+# stays absent and hermes-provision.service does that step after the start, as before.
 if /usr/local/bin/woow-provision --pre-start; then
     exit 0
 fi
