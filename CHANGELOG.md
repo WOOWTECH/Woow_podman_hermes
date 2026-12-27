@@ -43,8 +43,10 @@ lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with th
   whose published 0.1.21 image has them); `click` and `lxml`, which ddgs needs from the digest-pinned
   base, are listed in `ddgs-base.txt` (8.5.0, 6.1.3). `container/deps/check-deps.py` runs right after
   the install and fails the build when a version, a doubled package or an unpinned requirement drifts,
-  or when the uv download cache exists; the last build proof also refuses `/root/.cache/uv`, which up
-  to woow5 stayed in the image with nothing reading it (about 1.7 MB in the HA 0.1.21 image). The primp hash is the amd64
+  or when the uv download cache exists; the last build proof also refuses `/root/.cache/uv`. The old
+  install line (no `--no-cache`, uv's default cache under root's home) leaves the download cache there
+  with nothing reading it: about 1.7 MB in the HA add-on 0.1.21 image, which has the same line and
+  base (not measured on a Podman image). The primp hash is the amd64
   (`cp310-abi3` manylinux x86_64) wheel only, like the image. A base bump that changes click or lxml
   stops the build at check-deps until `ddgs-base.txt` is updated.
 - Tests: `tests/first-config-test.sh` adds the pre-woow5 volume (only the missing defaults set, before
