@@ -4,16 +4,40 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [0.23.6-quadlet.3] - unreleased
+
+Draft: ships only after plugin `v0.1.5-rc.6` is tagged and `target=` in
+`docs/agent-connect-rc6-update.sh` is re-keyed to it (`tests/test-rc6-pin.py` enforces this).
+
+- Propose package `v0.23.6-quadlet.3` and local image `v0.23.6-woow4`; core 0.23.6 commit and official
+  base digest stay unchanged. `v0.23.6-quadlet.2` / `v0.23.6-woow3` stay with the separate settings-page
+  change, which already uses that image tag on a test host (hosts never rebuild an existing tag).
 - Bake the canonical Agent Connect `0.1.5-rc.5` host files from
   `862c154e49e3f43efbfc339aca8b348eb0c3d09e` byte-for-byte (only `dashboard_control.py`
   changes, `542cb4cd…` → `10a3e345…`): Stop, Disable and Delete also accept a browser-attested
   same-origin request, so they work without `HERMES_PASEO_EXTRA_ORIGIN`. The HA Ingress proof
-  stays inactive. Runtime stays `0.11.2-r4-6ed7631fdc1b`.
-- Pin new installs and the staged update recipe to rc5 (`docs/agent-connect-rc5.md`,
-  `docs/agent-connect-rc5-update.sh`); the image CI rehearses the recipe from rc3 to rc5.
-- **Not released yet:** the release that ships this must propose the next local image tag
-  (after `v0.23.6-woow2`) and package version; hosts never rebuild an existing tag.
-  Plugin rc6 (runtime r5) needs its own review after it is released.
+  stays inactive. rc6 keeps these host bytes, so this is also the rc6 host image.
+- Agent Connect rc6 (runtime `0.11.2-r5-fbfb05455059`, `hono` 4.13.28): new installs and the staged
+  update move to rc6 ([guide](docs/agent-connect-rc6.md)). The rc5/rc4 recipes stop at their own audit
+  step because r4's `hono 4.13.16` has an indexed advisory; r5 passes it.
+  - `docs/agent-connect-rc6-update.sh` prepares r5 before the original controller stops r4, then
+    fast-forwards the same checkout; an image with the rc4 host refuses it (`HOST_PAIR_MISMATCH`).
+  - New `docs/agent-connect-rc6-rollback.sh`: the rc6 controller stops r5, then the checkout goes back
+    with `git reset --keep` only if the previous commit's retained runtime passes the rc6 plugin's own
+    `priorRuntimeDirectory()` check (known prior lock, receipt, managed package name, Paseo CLI/server
+    `0.11.2`); otherwise `RETAINED_RUNTIME_MISSING` with nothing stopped or changed.
+  - The rc6 commit is pinned once (`target=` in the update recipe); the rollback reads it from the
+    staging directory and image CI from the recipe. `tests/test-rc6-pin.py` (repo-checks) allows only
+    the reviewed candidate until the tag exists, fails once the tag exists until the pin equals it, and
+    re-reads the pinned commit's host files and r5 manifests from GitHub.
+  - Exercised on a Podman test host with a real rc5 profile: update, restart on r5 without a start
+    request, rollback to rc5/r4, update again; pairing identity unchanged.
+- Image CI: the upgrade and runtime rehearsals start from the published woow2 (woow1 stays the launcher
+  negative control). The runtime lane adds rollback refusals (no retained runtime, wrong Paseo CLI
+  version), a completed rollback that keeps r5, and a second update back to rc6.
+- Test fix: the upgrade rehearsal's seed waits for Hermes's detached default-plugin installer before it
+  snapshots files (`installer_lock`, and any `.install-*`/`.update-*` left in `plugins/` fails the seed);
+  `tests/test-upgrade-seed-quiescence.py` reproduces the race without an image.
 - Docs: describe Hermes 0.23.6 (checked against upstream `a6d60eda`) where the README,
   README_zh-TW and the unit comments still described v0.22.5: dashboard `Host` acceptance on
   the `0.0.0.0` bind, `HERMES_DASHBOARD_INSECURE`/`_TUI`, the default uid 10000 and stage2's

@@ -1,9 +1,13 @@
 # Hermes 0.23.6 Podman candidate and native upgrade
 
-This follow-up proposes package `v0.23.6-quadlet.1` and local image
-`localhost/woow-hermes-agent:v0.23.6-woow2`, with canonical Agent Connect rc4
-host bytes; the next image bakes rc5 host bytes. [Agent Connect preparation and rollback](agent-connect-rc5.md)
-cover the optional plugin separately. The released `v0.23.6-quadlet` image
+The current follow-up proposes package `v0.23.6-quadlet.3` and local image
+`localhost/woow-hermes-agent:v0.23.6-woow4`: the same core with the canonical
+Agent Connect rc5 host bytes (also the rc6 host bytes), and the staged rc6
+plugin update and rollback in [Agent Connect rc6](agent-connect-rc6.md).
+`v0.23.6-quadlet.2` / `v0.23.6-woow3` are left to the separate settings-page
+change that already uses that image tag on a test host; hosts never rebuild an
+existing tag. The published `v0.23.6-quadlet.1` / `v0.23.6-woow2` baked rc4
+host bytes ([rc5 notes](agent-connect-rc5.md) cover the step between). The released `v0.23.6-quadlet` image
 `v0.23.6-woow1` uses the same core 0.23.6; its assets remain unchanged.
 The earlier `v0.23.4-quadlet` used core `v0.22.5-woow4`. Package and core versions
 are separate. This change prepares a candidate; it does not publish an image
@@ -26,8 +30,9 @@ The retired agent-browser package is replaced by upstream's baked Chromium and n
 
 Require `quadlet-ci`, `repo-checks`, `scripts-ci`, Repo Guard and
 `image-ci / candidate-and-upgrade` for the reviewed source head. The image
-job builds the exact previous source at
-`e8173d35d4c8423ad097c0baa1817d54d80a7484`, builds the candidate with the
+job builds the exact previous release (woow2) at
+`4fb676c932853d44f76bc1ec671dc0c16ac3901a` and woow1 at
+`e8173d35d4c8423ad097c0baa1817d54d80a7484` (launcher negative control only), builds the candidate with the
 native launcher, boots fresh data, and checks login, origin handling,
 provisioning, API authentication and current persistence behavior. An
 unpatched official image must fail the scoped-GC regressions without
@@ -36,7 +41,8 @@ runtime errors.
 The upgrade rehearsal seeds synthetic main/named-profile history, config,
 provider settings, plugin installation markers and Agent Connect state. It
 stops the old container, exports a cold backup, boots the candidate on the
-same volume and checks content and preserved existing sessions for woow1→woow2.
+same volume and checks content and preserved existing sessions for woow2→woow4
+(woow1→woow2 for the previous follow-up).
 The core and credential binding remain unchanged for this follow-up. Historically, core
 0.23.6 binds Basic-auth sessions to the configured credentials and adds
 revocation; a cookie issued by 0.22.5 requires one re-login. The retained optional credential-transition lane covers that older core boundary;

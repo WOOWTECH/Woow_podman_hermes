@@ -1,10 +1,12 @@
 # Agent Connect rc5 on Hermes 0.23.6
 
 This follow-up bakes the canonical host files of released plugin `0.1.5-rc.5`
-into the image. It does **not** choose a package version or image tag: the
-release that ships it must propose the next local image tag (after
-`v0.23.6-woow2`) and package version, because `scripts/build-image.sh` and
-`upgrade.sh` never rebuild an image whose tag already exists on a host.
+into the image, shipped as package `v0.23.6-quadlet.3` / image
+`v0.23.6-woow4` (a new tag, because `scripts/build-image.sh` and `upgrade.sh`
+never rebuild an image whose tag already exists on a host). The plugin update
+for existing installations is the [rc6 recipe](agent-connect-rc6.md): the rc5
+recipe below stops at its own audit gate (r4's `hono 4.13.16` has an indexed
+advisory) and is kept for reference.
 Hermes core remains `a6d60eda2aa6d0bf59189a79647ca8e35600a141` and the official
 base index remains `sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`.
 The published `v0.23.6-quadlet.1` / `v0.23.6-woow2` identity stays intact.
@@ -128,11 +130,10 @@ evidence identifies the exact pair above. No actual Podman host, device pairing
 or end-to-end model conversation is claimed. Hermes Mobile and Smart push remain
 separate contracts; this change implements neither.
 
-## Next: rc6 is a separate review
+## Next: rc6
 
 Plugin `0.1.5-rc.6` (Hono security refresh) keeps these four host bytes but
 changes the runtime to `0.11.2-r5-fbfb05455059` (new `runtime/package.json` and
 `runtime/package-lock.json`). Do not point this recipe at rc6 by editing the
-target alone: after rc6 is released, its exact commit and new pair need their
-own reviewed recipe, admission and rollback notes (r5 controller stops r5;
-r4/r3/r2 stay retained).
+target alone: rc6 has its own reviewed [update and rollback recipes](agent-connect-rc6.md)
+(r5 prepared before stop; the rc6 controller stops r5; r4/r3/r2 stay retained).

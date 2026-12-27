@@ -253,20 +253,21 @@ Steps after `install.sh` (or `upgrade.sh`):
 1. Open the dashboard **from the public URL** (or from `HERMES_PASEO_EXTRA_ORIGIN`) and log in.
 2. **Plugins** → *Git URL or owner/repo*: `WOOWTECH/hermes-paseo-plugin`. Install and enable only after
    reviewing the source and permissions prompt. For a reproducible **new install**, use the released
-   `0.1.5-rc.5` commit (full SHA, not a tag) as the Hermes service user:
+   `0.1.5-rc.6` commit (full SHA, not a tag; this repository pins it once, in
+   `docs/agent-connect-rc6-update.sh`) as the Hermes service user, from this repository's checkout:
 
    ```bash
+   ref=$(sed -n 's/^target=//p' docs/agent-connect-rc6-update.sh)
    podman exec --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data --workdir /opt/data \
-     hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin \
-     --ref 862c154e49e3f43efbfc339aca8b348eb0c3d09e --enable
+     hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin --ref "$ref" --enable
    ```
 
-   For an existing checkout, use the [staged rc5 update procedure](docs/agent-connect-rc5.md).
-   It checks the canonical host/runtime pair, prepares the new runtime from private staged source
-   **before stopping** the old daemon, and fast-forwards the same clean checkout after success.
-   Preserve state, pairing, selected target, existing admission/ledger controls and r3/r2 rollback
-   releases. Keep paused/disabled choices; do not use `plugins install --force` or bypass admission.
-   The exact rc5 runtime is `0.11.2-r4-6ed7631fdc1b` (unchanged from rc4), retaining Paseo CLI/server `0.11.2`.
+   For an existing checkout, use the [staged rc6 update and rollback procedure](docs/agent-connect-rc6.md)
+   after upgrading to image `v0.23.6-woow4`. It checks the canonical host/runtime pair, prepares the new
+   runtime from private staged source **before stopping** the old daemon, and fast-forwards the same clean
+   checkout after success. Preserve state, pairing, selected target, existing admission/ledger controls and
+   r4/r3/r2 rollback releases. Keep paused/disabled choices; do not use `plugins install --force` or bypass
+   admission. The exact rc6 runtime is `0.11.2-r5-fbfb05455059`, retaining Paseo CLI/server `0.11.2`.
    Runtime `0.17.4` remains incompatible with Hermes.
 
 3. Open **Agent Connect**. The first start downloads the Paseo runtime; wait until the page says it is running.
