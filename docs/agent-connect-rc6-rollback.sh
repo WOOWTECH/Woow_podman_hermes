@@ -1,16 +1,17 @@
 #!/bin/sh
-# PENDING - NOT FINAL, NOT YET EXERCISED ON A PODMAN HOST. Operator rollback after
-# docs/agent-connect-rc6-update.sh: rc6 (runtime r5) back to the commit that recipe recorded.
-# Finalize only after rc.6 is tagged: set `current` to the tag's full commit and exercise this
-# recipe in image CI and on a Podman test host.
+# Operator rollback after docs/agent-connect-rc6-update.sh: rc6 (runtime r5) back to the commit that
+# recipe recorded. Run inside the same container, as its service UID, with AGENT_CONNECT_RC6_STAGE set to
+# the private staging directory the update printed. The rc6 commit is read from that directory
+# (target-commit); the only rc6 pin lives in the update recipe.
 # Order matters: the rc6 controller stops the r5 daemon; older controllers never touch r5.
-# The retained runtime of the previous commit must still exist; it is never re-downloaded here.
+# The previous commit's retained runtime must still be present and must pass the rc6 plugin's own
+# priorRuntimeDirectory() check (known prior lock, receipt revision/lock, managed package name,
+# Paseo CLI/server 0.11.2); it is never re-downloaded here.
 # Restart/re-enable stays with the operator (resume only if previously running).
 set -eu
 umask 077
 : "${HERMES_HOME:?set the existing profile HERMES_HOME}"
 : "${AGENT_CONNECT_RC6_STAGE:?set the private staging directory printed by agent-connect-rc6-update.sh}"
-current=1afcf35486ee3fa52900e200043f1eb20be6a5cf
 plugin=$HERMES_HOME/plugins/hermes-paseo
 stage=$AGENT_CONNECT_RC6_STAGE
 test "$(id -u)" != 0
@@ -22,23 +23,43 @@ case "$stage" in
     *) echo 'STAGE_OUTSIDE_PROFILE: use the staging directory the rc6 recipe printed' >&2; exit 1 ;;
 esac
 test -d "$stage" && test ! -L "$stage"
+test "$(stat -c %u "$stage")" = "$(id -u)"
 test "$(cat "$stage/checkpoint")" = complete
+current=$(cat "$stage/target-commit")
 previous=$(cat "$stage/previous-commit")
+printf '%s\n' "$current" | grep -Eqx '[0-9a-f]{40}'
 printf '%s\n' "$previous" | grep -Eqx '[0-9a-f]{40}'
+test "$previous" != "$current"
 cd "$plugin"
 test -z "$(git status --porcelain --untracked-files=no)"
 test "$(git rev-parse HEAD)" = "$current"
 git merge-base --is-ancestor "$previous" "$current"
-# The previous commit's own runtime pair names the retained release it will start.
+# The previous commit's own manifests name the runtime it starts: version + first 12 of the lock hash.
 prev_version=$(git show "$previous:runtime/package.json" | node -e 'let b="";process.stdin.on("data",d=>b+=d).on("end",()=>process.stdout.write(JSON.parse(b).version))')
 prev_lock=$(git show "$previous:runtime/package-lock.json" | sha256sum | cut -c1-64)
 prev_revision=$prev_version-$(printf '%s' "$prev_lock" | cut -c1-12)
-runtime_root=$(node --input-type=module -e 'import {pathToFileURL} from "node:url"; const m=await import(pathToFileURL(process.argv[1])); process.stdout.write(m.locations().runtimeDir)' "$plugin/src/state.mjs")
-receipt=$runtime_root/releases/$prev_revision/.hermes-paseo-runtime.json
-test ! -L "$runtime_root/releases/$prev_revision"
-node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));process.exit(r.revision===process.argv[2]&&r.lockSha256===process.argv[3]?0:1)' "$receipt" "$prev_revision" "$prev_lock" || {
-    echo "RETAINED_RUNTIME_MISSING: $prev_revision is not retained; keep rc6 and restore from the cold backup instead" >&2; exit 1;
+# Same check the rc6 plugin uses before it controls an earlier daemon (src/runtime-layout.mjs).
+retained=$(node --input-type=module -e '
+import {pathToFileURL} from "node:url";
+const [layoutFile, stateFile, lock, revision] = process.argv.slice(1);
+const layout = await import(pathToFileURL(layoutFile));
+const state = await import(pathToFileURL(stateFile));
+const release = layout.PRIOR_RELEASES.find(row => row.lockSha256 === lock);
+if (!release || release.revision !== revision) process.exit(3);
+const root = layout.priorRuntimeDirectory(state.locations(), release.revision);
+if (!root) process.exit(4);
+process.stdout.write(root);
+' "$plugin/src/runtime-layout.mjs" "$plugin/src/state.mjs" "$prev_lock" "$prev_revision") || {
+    status=$?
+    if test "$status" = 3; then
+        echo "PREVIOUS_RUNTIME_UNKNOWN: $prev_revision is not a prior release rc6 can hand over to; keep rc6" >&2
+    else
+        echo "RETAINED_RUNTIME_MISSING: $prev_revision is not retained intact; keep rc6 and restore from the cold backup instead" >&2
+    fi
+    exit 1
 }
+test -n "$retained"
+printf '%s\n' "$prev_revision" >"$stage/rollback-retained-revision"
 printf 'rollback-status\n' >"$stage/rollback-checkpoint"
 printf '{}\n' | node ./bin/control.mjs status >"$stage/rollback-before.json"
 if node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1]));process.exit(s.daemon.running===true?0:1)' "$stage/rollback-before.json"; then
@@ -55,4 +76,5 @@ git reset --keep "$previous"
 test "$(git rev-parse HEAD)" = "$previous"
 printf 'rollback-complete\n' >"$stage/rollback-checkpoint"
 echo "Source rolled back to $previous; retained runtime $prev_revision is present. r5 stays on disk."
-echo 'Reload Dashboard. Start only if previously running (rc5 controller, retained runtime): printf "{}\n" | node bin/control.mjs start'
+printf '%s\n' 'Reload Dashboard before reading status. Start only if previously running (previous controller, retained runtime):' \
+    "  printf '{}\\n' | node bin/control.mjs start"

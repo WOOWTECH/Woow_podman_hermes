@@ -1,13 +1,13 @@
-# Agent Connect rc6 on Hermes 0.23.6 (PENDING, not final)
+# Agent Connect rc6 on Hermes 0.23.6
 
-> **Pending.** Plugin `0.1.5-rc.6` is not merged or tagged yet. Every commit
-> pin below is the rc.6 candidate (plugin PR #24 head
-> `1afcf35486ee3fa52900e200043f1eb20be6a5cf`). Do not run these recipes on a
-> real profile until the finalize checklist at the end is done.
+> **PENDING until plugin `0.1.5-rc.6` is tagged.** The recipes pin the reviewed rc.6 candidate
+> (plugin PR #24 head). Do not run them on a real profile before the tag exists and
+> `tests/test-rc6-pin.py` passes against it.
 
-rc6 keeps the four host files of rc5 byte-for-byte, so the image that bakes
-the rc5 host (see [rc5](agent-connect-rc5.md)) is also the rc6 host image; no
-new host bytes are baked. rc6 changes only the plugin runtime:
+Package `v0.23.6-quadlet.3` / image `v0.23.6-woow4` bakes the rc5 host files
+(see [rc5](agent-connect-rc5.md)). rc6 keeps those four host files
+byte-for-byte, so the same image is the rc6 host image; no new host bytes are
+baked. rc6 changes only the plugin runtime:
 
 | Item | rc5 | rc6 |
 | --- | --- | --- |
@@ -19,19 +19,48 @@ new host bytes are baked. rc6 changes only the plugin runtime:
 Why rc6 matters for Podman: the rc5 recipe requires `npm audit` of the
 prepared runtime to report zero findings, and r4's `hono 4.13.16` now has an
 indexed advisory (GHSA-fchq-xxfc-3c5m). The rc5/rc4 staged updates therefore
-stop safely at their audit step today. r5 is expected to pass that gate again;
-image CI already ran this recipe against the candidate with audit 0.
+stop safely at their audit step. r5 passes that gate (image CI, audit 0).
+
+**One pin.** The rc6 plugin commit is written once, as `target=` in
+[agent-connect-rc6-update.sh](agent-connect-rc6-update.sh). The rollback
+recipe reads it from the update's private staging directory, the image CI
+reads it from the recipe, and `tests/test-rc6-pin.py` (repo-checks) compares
+it with the published `v0.1.5-rc.6` tag, the four baked host files and both
+r5 manifest hashes. The commands below read it from your reviewed source
+checkout of this repository.
+
+## New installation
+
+After the normal reviewed host-image installation, review plugin permissions,
+then run as the Hermes service account with the profile's existing `HOME` and
+`HERMES_HOME`, from this repository's checkout:
+
+```sh
+ref=$(sed -n 's/^target=//p' docs/agent-connect-rc6-update.sh)
+podman exec --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data --workdir /opt/data \
+  hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin --ref "$ref" --enable
+```
+
+The explicit enable is for a consented new installation. Existing
+installations use the staged update below and keep their enabled/disabled
+choice.
 
 ## Update: prepare r5 before stop
+
+First replace the host image with `v0.23.6-woow4` through the normal native
+maintenance/backup procedure (`scripts/upgrade.sh`). On an image that still
+bakes the rc4 host (`v0.23.6-woow2`, or any earlier tag) the recipe stops with
+`HOST_PAIR_MISMATCH` before it prepares anything; the old plugin keeps running.
 
 [agent-connect-rc6-update.sh](agent-connect-rc6-update.sh) follows the same
 checked steps as the rc5 recipe, with the r5 pair and revision:
 
 1. Service UID, existing profile, clean tracked checkout; fetch the exact rc6
    commit and require fast-forward from the current commit.
-2. Export rc6 to a private staging directory; record the previous commit and
-   its source archive; check both r5 manifest hashes; compare all four host
-   files with the baked host (`HOST_PAIR_MISMATCH` otherwise).
+2. Export rc6 to a private staging directory; record the previous commit, the
+   rc6 commit and the previous source archive; check both r5 manifest hashes;
+   compare all four host files with the baked host (`HOST_PAIR_MISMATCH`
+   otherwise).
 3. Run the **staged rc6** controller's `prepare` against the same profile.
    Require exit 0, `installed === true`, and zero `npm audit` findings for
    `releases/0.11.2-r5-fbfb05455059`. The old daemon keeps serving.
@@ -40,38 +69,70 @@ checked steps as the rc5 recipe, with the r5 pair and revision:
 5. Fast-forward the same checkout to rc6. Restart/re-enable stays with the
    operator; starting now uses the rc6 controller and r5.
 
-Capacity: r5 is a new release next to retained r4/r3/r2 (roughly 0.5–0.8 GB
-more). The upstream installer needs at least **1536 MiB free**; below that it
-returns `INSUFFICIENT_DISK` and the old service keeps running. Never delete
-r4/r3/r2 to make room.
+```sh
+podman exec --interactive --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data \
+  hermes-agent sh -eu < docs/agent-connect-rc6-update.sh
+```
+
+Keep the staging directory it prints. Then Reload Dashboard and resume only if
+it was running before.
+
+Capacity: r5 is a new release next to retained r4/r3/r2 (about 0.6 GB more
+on a test host). The upstream installer needs at least **1536 MiB free**;
+below that it returns `INSUFFICIENT_DISK` and the old service keeps running.
+Never delete r4/r3/r2 to make room.
 
 ## Rollback: rc6 controller stops r5
 
-[agent-connect-rc6-rollback.sh](agent-connect-rc6-rollback.sh), run with
+[agent-connect-rc6-rollback.sh](agent-connect-rc6-rollback.sh), with
 `AGENT_CONNECT_RC6_STAGE` set to the staging directory the update printed:
 
+```sh
+podman exec --interactive --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data \
+  --env AGENT_CONNECT_RC6_STAGE=/opt/data/.agent-connect-rc6-prepare.XXXXXX \
+  hermes-agent sh -eu < docs/agent-connect-rc6-rollback.sh
+```
+
 1. Requires the update's `complete` checkpoint, a clean checkout at the rc6
-   commit, and the previous commit as an ancestor.
-2. Computes the previous commit's own runtime revision from its manifests and
-   requires that retained release and its receipt to be present
-   (`RETAINED_RUNTIME_MISSING` otherwise; then restore from the cold backup).
+   commit recorded in that directory, and the previous commit as an ancestor.
+2. Finds the previous commit's own runtime (from its manifests) and requires
+   the rc6 plugin's own `priorRuntimeDirectory()` to accept it: a prior lock
+   rc6 knows, matching receipt, the managed package name and Paseo CLI/server
+   `0.11.2`. Otherwise `RETAINED_RUNTIME_MISSING` (or
+   `PREVIOUS_RUNTIME_UNKNOWN`): keep rc6 and restore from the cold backup.
+   Nothing has been stopped or changed at that point.
 3. If the daemon is running, stops it with the **rc6** controller (the r5
    daemon is only ever controlled by rc6 modules) and requires
    `daemon.running === false`.
-4. Moves the checkout back with `git reset --keep <previous>` and leaves the
-   start to the operator (rc5 controller, retained r4). r5 stays on disk.
+4. Moves the checkout back with `git reset --keep <previous>`. Reload
+   Dashboard **before** reading status (the status shown before the reload can
+   still describe the stopped daemon), then start only if it was running: the
+   previous controller starts its retained runtime. r5 stays on disk, so the
+   update can be run again.
 
-## Finalize checklist (after rc.6 is merged and tagged)
+## Evidence
 
-1. Read the commit `v0.1.5-rc.6` points to; confirm `host/` still equals rc5
-   and both runtime hashes still equal the table above (otherwise review the
-   lock again).
-2. Replace `target` (update), `current` (rollback) and `TARGET` in
-   `tests/paseo-runtime-image.py` with that commit; remove the PENDING headers.
-3. Add a rollback phase to image CI (r5 stopped by rc6, previous source
-   restored, retained r4 started) and exercise both recipes on a Podman test
-   host.
-4. Point README, `docs/agent-connect-rc5.md` "Next" section and the new-install
-   command at rc6; add the CHANGELOG entry together with the next image tag and
-   package version (required anyway before PR #26 can merge).
-5. Non-author review, then owner merge.
+- Image CI (`tests/paseo-runtime-image.py`): rc3 checkout on the old image
+  stops at `HOST_PAIR_MISMATCH`; on the candidate image the update prepares
+  r5 (audit 0) and runs the upstream locked-runtime smoke and runtime
+  fixtures; the rollback refuses without the retained previous runtime and
+  with a wrong Paseo CLI version, then completes and keeps r5; the update
+  then brings the same checkout back to rc6 (audit 0). The retained r3 in CI
+  is a stand-in with exactly the files `priorRuntimeDirectory()` reads; no
+  daemon is started there.
+- Podman test host (local build of this branch before the woow4 tag bump,
+  same baked host files; rc5 profile with a real r4): update rc5→rc6 prepared r5 before stopping r4, the container
+  restart came back on r5 without a start request, rollback returned to rc5
+  and started r4, a second update returned to r5, and an image that bakes the
+  rc4 host refused the recipe with `HOST_PAIR_MISMATCH`. Pairing identity was
+  unchanged throughout. Not covered: `scripts/upgrade.sh` with postgres/redis,
+  a paired device and a model conversation.
+
+## Finalize (after `v0.1.5-rc.6` is tagged)
+
+1. `tests/test-rc6-pin.py` fails on the next run and names the tag commit.
+   Set `target=` in `docs/agent-connect-rc6-update.sh` to it (one line),
+   delete the `TODO(rc.6-tag)` line above it and the PENDING notice at the top
+   of this file. The same check re-reads that commit's host files and runtime
+   manifests; if they differ, this is no longer a re-key: review again.
+2. Let image CI run on the re-keyed head, then non-author review and owner merge.

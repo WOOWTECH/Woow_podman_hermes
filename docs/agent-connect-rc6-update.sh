@@ -1,15 +1,16 @@
 #!/bin/sh
-# PENDING - NOT FINAL. Operator recipe for plugin 0.1.5-rc.6 (runtime 0.11.2-r5-fbfb05455059).
-# Finalize only after rc.6 is merged and tagged: replace `target` with the full commit the v0.1.5-rc.6
-# tag points to, re-check both runtime hashes against that commit, and remove this PENDING block.
-# Until then `target` is the rc.6 candidate (plugin PR #24 head), which is not a release.
+# Operator recipe for plugin 0.1.5-rc.6 (runtime 0.11.2-r5-fbfb05455059).
 # Run inside the reviewed image that bakes the rc5 host (rc6 host bytes are identical), as its service UID.
 # It prepares r5 first, stops the original daemon with the original (rc5/rc4) controller, fast-forwards the
 # existing clean checkout, and leaves restart/re-enable to the operator. r4/r3/r2 stay retained.
 # Rollback: docs/agent-connect-rc6-rollback.sh (the rc6 controller stops r5).
+# `target` below is the only rc6 commit pin in this repository: the rollback recipe reads it from the
+# staging directory and tests/paseo-runtime-image.py reads it from this file. tests/test-rc6-pin.py checks
+# it against the published v0.1.5-rc.6 tag, the four baked host files and the r5 manifest hashes.
 set -eu
 umask 077
 : "${HERMES_HOME:?set the existing profile HERMES_HOME}"
+# TODO(rc.6-tag): PENDING - replace with the full commit of tag v0.1.5-rc.6 and delete this line (candidate = plugin PR #24 head).
 target=1afcf35486ee3fa52900e200043f1eb20be6a5cf
 plugin=$HERMES_HOME/plugins/hermes-paseo
 test "$(id -u)" != 0
@@ -28,6 +29,7 @@ git merge-base --is-ancestor "$previous" "$target"
 stage=$(mktemp -d "$HERMES_HOME/.agent-connect-rc6-prepare.XXXXXX")
 printf 'Private preparation/rollback records: %s\n' "$stage"
 printf '%s\n' "$previous" >"$stage/previous-commit"
+printf '%s\n' "$target" >"$stage/target-commit"
 git archive "$previous" >"$stage/rollback-source.tar"
 git archive "$target" | tar -x -C "$stage"
 (
