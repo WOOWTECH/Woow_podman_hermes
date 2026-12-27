@@ -40,9 +40,9 @@ def run(*command, **kwargs):
     return result.stdout.strip()
 
 
-def execute(container, source):
+def wrap_check(source):
     # Report only our checkpoint and exception class, never runtime stderr/values.
-    source = "import json\ntry:\n" + textwrap.indent(source, "    ") + '''
+    return "import json\ntry:\n" + textwrap.indent(source, "    ") + '''
 except Exception as error:
     print(json.dumps({"acceptance_check_failure": {
         "check": globals().get("acceptance_check", "initialization"),
@@ -50,8 +50,11 @@ except Exception as error:
         "http_status": getattr(error, "code", globals().get("acceptance_http_status"))}}))
     raise SystemExit(1)
 '''
+
+
+def execute(container, source, timeout=90):
     return run("podman", "exec", "-i", "--user", "hermes", "--env", "HOME=/opt/data",
-               container, "/opt/hermes/.venv/bin/python", "-", input=source, timeout=90)
+               container, "/opt/hermes/.venv/bin/python", "-", input=wrap_check(source), timeout=timeout)
 
 
 def boot(container, image, volume, envfile):
@@ -94,6 +97,15 @@ with SessionDB(home/"state.db") as db:
     db.append_message("upgrade-history","user","preserved synthetic history")
 options={key:True for key in ("no_alias","no_skills") if key in inspect.signature(create_profile).parameters}
 profile=create_profile("acceptance",**options)
+# A new profile owes its default catalog plugins. Hermes hands them to a detached installer
+# (every CLI start re-checks, e.g. the `hermes plugins remove` below) that clones into
+# plugins/.install-*/plugin while this seed goes on, so the snapshot hashed a half-written git
+# checkout (image-ci run 52046785756 attempt 1, run 50927728546 attempts 1-2). Run that pass in
+# the foreground, under the same OS lock, before seeding the user's choices on top of it.
+from hermes_cli.default_plugins import install_and_record,installer_lock
+acceptance_check="seed-default-plugins-settled"
+pass_outcome=install_and_record(say=lambda message:None,wait=600)
+assert not pass_outcome.get("owed"),"default plugins still owed after the foreground pass"
 with SessionDB(profile/"state.db") as db:
     db.create_session("profile-history",source="cli")
     db.append_message("profile-history","user","preserved profile history")
@@ -124,9 +136,17 @@ for root in (home,profile):
            "plugins/acceptance/.omnigent-installation.json": {"id":"synthetic-installation"}}
     for name,value in files.items():
         p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(value));p.chmod(0o600)
-files=[home/".env",home/"acceptance-cookie",profile/".env"]
-files += [p for root in (home,profile) for folder in (root/"plugin-data",root/"plugins") for p in folder.rglob("*") if p.is_file()]
-snapshot={str(p.relative_to(home)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+# Hold the installer lock while hashing so no plugin pass writes mid-snapshot, and refuse to
+# snapshot installer staging: an in-flight or orphaned .install-*/.update-* tree is not user data.
+with installer_lock(600):
+    acceptance_check="seed-no-installer-staging"
+    staging=sorted(str(p.relative_to(home)) for root in (home,profile) if (root/"plugins").is_dir()
+                   for p in (root/"plugins").iterdir() if p.is_dir() and p.name.startswith((".install-",".update-")))
+    assert not staging,"installer staging present at snapshot: "+", ".join(staging)
+    acceptance_check="seed-snapshot"
+    files=[home/".env",home/"acceptance-cookie",profile/".env"]
+    files += [p for root in (home,profile) for folder in (root/"plugin-data",root/"plugins") for p in folder.rglob("*") if p.is_file()]
+    snapshot={str(p.relative_to(home)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
 (home/"acceptance-snapshot.json").write_text(json.dumps(snapshot))
 (home/"acceptance-profile-path").write_text(str(profile))
 '''
@@ -206,7 +226,7 @@ try:
         run("podman", "exec", containers[0], "/usr/local/bin/woow-provision", "--wait", "300", timeout=360)
         receipt["phase"] = "old-login-and-seed"
         execute(containers[0], login)
-        execute(containers[0], seed)
+        execute(containers[0], seed, timeout=900)
         receipt["phase"] = "old-seed-verification"
         execute(containers[0], verify + verify_old_session)
         receipt["phase"] = "cold-backup"
