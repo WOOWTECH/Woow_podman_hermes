@@ -320,7 +320,7 @@ try:
     print('app-settings: ok: doc guide and changelog')
 
     # ---- Hermes ---------------------------------------------------------------------------------------------
-    # The provider keys can be cleared (0.23.6-quadlet.3): the engine removes the hermes.env line, and on the next
+    # The provider keys can be cleared (0.23.6-quadlet.4): the engine removes the hermes.env line, and on the next
     # start 03-woow-dotenv removes the copy it wrote in /opt/data/.env (tests/test-dotenv-clear.py).
     for field in MANIFEST['fields']:
         if field['type'] == 'password':

@@ -1,8 +1,8 @@
 # Woow Hermes Agent image - replaces deploy.sh's in-container mutations with build steps.
 #
 #   podman build --format=docker --target slim \
-#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow4 \
-#     -t localhost/woow-hermes-agent:v0.23.6-woow4 -f container/Containerfile container/
+#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow5 \
+#     -t localhost/woow-hermes-agent:v0.23.6-woow5 -f container/Containerfile container/
 #
 # Targets
 #   slim (default)  upstream image + exactly what deploy.sh did to the running container. Parity with
@@ -23,7 +23,6 @@ ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c
 FROM ${HERMES_BASE} AS slim
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-ARG DDGS_VERSION=9.16.0
 ARG OFFICECLI_VERSION=v1.0.135
 ARG OFFICECLI_SHA256=00028af3db48678fc9ff6c8f9e70fa4c150dcee2b43ed85254afc8f4a48e13eb
 ARG SUPERPOWERS_REF=b36e0829c6d0140e93cfef2ca599b1b07d4a7797
@@ -40,12 +39,20 @@ RUN test "$(uname -m)" = x86_64 \
            /opt/hermes/skills/media/songsee /opt/hermes/skills/media/spotify \
            /opt/hermes/skills/media/youtube-content /opt/hermes/skills/smart-home/openhue
 
-# deploy.sh step 4: ddgs web search inside the agent venv (pinned)
+# deploy.sh step 4: ddgs web search inside the agent venv. ddgs and primp, its HTTP client, at the
+# versions of the woow2 the release CI built, hash-checked and without dependency resolution (up to woow5 only
+# ddgs was pinned, so a rebuild took a newer primp). What else they need comes from the base image;
+# deps/check-deps.py fails the build when any of them, or a requirement, differs from deps/.
+# No uv cache: it was left in /root/.cache/uv, where nothing reads it. Same as the HA add-on 0.1.23.
 # The base no longer puts uv on PATH; its package manager names the launcher it ships.
+COPY deps/ /tmp/woow-deps/
 RUN SITE="$(/opt/hermes/.venv/bin/python3 -c 'import site; print(site.getsitepackages()[0])')" \
  && UV="$(/opt/hermes/.venv/bin/python3 -c 'from pm import uv_launcher; print(uv_launcher("uv"))')" \
- && "$UV" pip install --python /opt/hermes/.venv/bin/python3 --target="$SITE" "ddgs==${DDGS_VERSION}" \
- && /opt/hermes/.venv/bin/python3 -c 'from ddgs import DDGS'
+ && "$UV" pip install --no-cache --no-deps --require-hashes --python /opt/hermes/.venv/bin/python3 \
+      --target="$SITE" -r /tmp/woow-deps/ddgs.txt \
+ && /opt/hermes/.venv/bin/python3 -I /tmp/woow-deps/check-deps.py --forbid /root/.cache/uv \
+ && /opt/hermes/.venv/bin/python3 -c 'from ddgs import DDGS' \
+ && rm -rf /tmp/woow-deps
 
 # deploy.sh step 4b: OfficeCLI. It used to be downloaded into the data volume; now it is a pinned,
 # checksummed image binary.
@@ -186,6 +193,7 @@ RUN command -v tmux officecli \
  && ! grep -rq 'iss mismatch tolerated' /opt/hermes/.venv/lib/python*/site-packages/mcp/client/auth/ \
  && test "$(stat -c %u:%a /opt/hermes/ui-tui)" = 0:755 && test -r /opt/hermes/ui-tui/dist/entry.js \
  && test ! -e /etc/cont-init.d/016-fix-tui-perms \
+ && test ! -e /root/.cache/uv \
  && test -f /opt/woow/seed/skills/brainstorming/SKILL.md
 
 # The base image's s6-overlay entrypoint remaps hermes to HERMES_UID and drops to it: do not set USER.

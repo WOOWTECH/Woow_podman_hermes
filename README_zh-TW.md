@@ -23,7 +23,8 @@ webhook 接收器）以 rootless Podman
 所有動到資料卷的步驟則由映像內的佈建腳本負責：開機時（`cont-init.d/020-woow-provision`、
 `cont-init.d/03-woow-dotenv`），以及 gateway 健康後（`hermes-provision.service` → `/usr/local/bin/woow-provision`）。
 全新資料卷第一次啟動時，`cont-init.d/05-woow-first-config` 會在 Dashboard 啟動前先做同樣的一次性設定寫入，
-所以不會蓋掉剛開機就在 Dashboard 啟用的插件。
+所以不會蓋掉剛開機就在 Dashboard 啟用的插件。映像 `v0.23.6-woow5` 之前建立的資料卷，換成新映像後第一次啟動時，
+也由它在 Dashboard 啟動前補上缺少的預設值（只做一次）。
 
 映像與佈建對齊 [Home Assistant add-on](https://github.com/WOOWTECH/Woow_ha_hermes_add_on)（Hermes core 0.23.6 候選版）：
 相同的上游基底、修補、預設值與 Paseo 主機介面，只少了 HA 才有的部分（Ingress、Supervisor token 邊界）。
@@ -36,7 +37,7 @@ webhook 接收器）以 rootless Podman
 | Agent | `hermes-agent`（單元 `hermes-agent.service`） | `localhost/woow-hermes-agent:<tag>`，本機建置、`Pull=never`。gateway 8642、dashboard 9119、webhook 8644，預設發布在 127.0.0.1。 |
 | 資料庫 | `hermes-postgresql`（單元 `hermes-postgres.service`） | `postgres:15.19`（digest 釘版），**不開主機埠**。 |
 | 快取 | `hermes-redis`（單元 `hermes-redis.service`） | `redis:7.4.11-alpine`（digest 釘版），**不開主機埠**。 |
-| 佈建 | `hermes-provision.service` | oneshot，`WantedBy=hermes-agent.service`：等待 `/health`，啟用一次 WOOWTECH tools/plugins（有 stamp），修正 model routes，並在鍵仍為空時寫入 web／browser／webhook 預設值。 |
+| 佈建 | `hermes-provision.service` | oneshot，`WantedBy=hermes-agent.service`：等待 `/health`，啟用一次 WOOWTECH tools/plugins（有 stamp），修正 model routes，並在鍵仍為空時寫入 web／webhook 預設值（只做一次，有 stamp）。全新資料卷，以及舊資料卷第一次用 woow5 以後的映像啟動時，`cont-init.d/05-woow-first-config` 已在 Dashboard 啟動前做完，這個服務不會再寫入。 |
 | 網路 | `hermes` | 私有 bridge。 |
 | Volume | `hermes-data`、`hermes-postgres-data`、`hermes-redis-data` | agent 狀態（SQLite、sessions、skills、memories）在 `hermes-data`。 |
 | 設定 | `~/.config/hermes/hermes.env`（0600） | 供應商金鑰與公開 URL。 |
@@ -236,7 +237,7 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
      hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin --ref "$ref" --enable
    ```
 
-   既有 checkout 請先升到映像 `v0.23.6-woow4`，再依[rc6 分階段更新與回退程序](docs/agent-connect-rc6.md)處理：
+   既有 checkout 請先升到映像 `v0.23.6-woow4` 或更新版（目前是 `v0.23.6-woow5`），再依[rc6 分階段更新與回退程序](docs/agent-connect-rc6.md)處理：
    核對 canonical host／runtime pair，以私有 staging source 先準備新 runtime，確認成功**才停止**舊 daemon，再對同一個
    乾淨 checkout 執行 fast-forward。保留狀態、配對、所選標的、原有 admission／ledger，以及 r4／r3／r2 回復資料。
    保留暫停／停用選擇；禁止 `plugins install --force` 或繞過 admission。rc6 runtime 固定為

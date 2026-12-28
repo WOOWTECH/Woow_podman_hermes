@@ -1,7 +1,7 @@
 # Agent Connect rc6 on Hermes 0.23.6
 
 Package `v0.23.6-quadlet.3` / image `v0.23.6-woow4` bakes the rc5 host files
-(see [rc5](agent-connect-rc5.md)). rc6 keeps those four host files
+(see [rc5](agent-connect-rc5.md)); `v0.23.6-quadlet.4` / `v0.23.6-woow5` keeps them. rc6 keeps those four host files
 byte-for-byte, so the same image is the rc6 host image; no new host bytes are
 baked. rc6 changes only the plugin runtime:
 
@@ -43,7 +43,7 @@ choice.
 
 ## Update: prepare r5 before stop
 
-First replace the host image with `v0.23.6-woow4` through the normal native
+First replace the host image with `v0.23.6-woow4` or later (current: `v0.23.6-woow5`) through the normal native
 maintenance/backup procedure (`scripts/upgrade.sh`). On an image that still
 bakes the rc4 host (`v0.23.6-woow2`, or any earlier tag) the recipe stops with
 `HOST_PAIR_MISMATCH` before it prepares anything; the old plugin keeps running.

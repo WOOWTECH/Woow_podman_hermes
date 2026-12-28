@@ -4,12 +4,13 @@
 #
 # It runs /usr/local/bin/woow-provision, which is baked into the image, so no code is copied into
 # the container at runtime. The script waits for /health, then (once, guarded by a stamp in
-# /opt/data) enables the WOOWTECH tools/plugins, and on every run re-applies the idempotent
-# model-route fix and writes the web/webhook defaults where a key is still empty. It only
-# touches the data volume, never image files. On fresh data the image's cont-init
-# 05-woow-first-config already did all of this before the dashboard started (those CLI writers
-# rewrite the whole config.yaml and erased a plugin a member installed meanwhile, r19 F6), so here
-# it normally writes nothing; it stays the fallback when that hook could not finish.
+# /opt/data) enables the WOOWTECH tools/plugins, on every run re-applies the idempotent
+# model-route fix, and (once, guarded by a second stamp) writes the web/webhook defaults where a
+# key is still empty. It only touches the data volume, never image files. The image's cont-init
+# 05-woow-first-config already does both stamped steps before the dashboard starts, on fresh data
+# and on the first start of woow5 or later on an older volume (those CLI writers rewrite the whole
+# config.yaml and erased a plugin a member installed meanwhile, r19 F6), so here it normally
+# writes nothing; it stays the fallback when that hook could not finish.
 [Unit]
 Description=Woow Hermes post-start provisioning
 Documentation=https://github.com/WOOWTECH/Woow_podman_hermes

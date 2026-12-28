@@ -42,6 +42,7 @@ jobs:
         run: |
           python3 tests/test-config-contract.py
           python3 tests/test-upstream-lock.py
+          python3 tests/test-deps-pin.py
 
       - name: Paseo host adapter pins and packaging, origin validation (boot hook and install.sh agree)
         env:

@@ -4,15 +4,104 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
-## [0.23.6-quadlet.3] - unreleased
+## [0.23.6-quadlet.4] - unreleased
+
+Follows `v0.23.6-quadlet.3` / `v0.23.6-woow4` (PR #26, published 2026-12-28); proposes package
+`v0.23.6-quadlet.4` and local image `v0.23.6-woow5`. Core 0.23.6 commit, official base digest, the
+Agent Connect rc5 host bytes and the rc6 pin stay unchanged. The settings-page change (#25) was merged
+after `v0.23.6-quadlet.3` was published, so it is not in woow4 and ships in this version (the settings
+entries below). `v0.23.6-quadlet.2` / `v0.23.6-woow3` stay skipped and never published (a first build of
+#25 used that image tag on a test host). Hosts never rebuild an existing tag, so woow4 hosts move to
+woow5 with the normal `scripts/upgrade.sh`.
+
+- Fix (follow-up to r19 F6, seen on a Podman host in r23): on a volume made before this image, which has
+  the tools/plugins stamp `.woow-policy-v1` but lacks some of the four defaults (for example a value
+  unset on a woow2 volume, or a compose-era volume adopted by `migrate-legacy.sh`), woow4's
+  `hermes-provision.service` set them after the start, 28 and 35 s after the Dashboard answered on the
+  test host, with the same whole-file `config.yaml` rewrite F6 moved away from; a plugin a member
+  enabled in that window could still be lost. The defaults now have their own stamp,
+  `.woow-defaults-v1` (the same name as the Home Assistant add-on 0.1.22), and
+  `cont-init.d/05-woow-first-config` (`woow-provision --pre-start`) runs while either stamp is missing:
+  on the first start of woow5 on an older volume it fills only the missing defaults, before the
+  Dashboard starts, and writes the stamp. The service only does a step whose stamp is still missing,
+  i.e. when the hook failed or timed out (it keeps the old timing then); with both stamps it reads and
+  writes no default. The first start of woow5 on an existing volume answers a few seconds later (one
+  `config get` per default, plus a `config set` for each missing one); later starts are unchanged.
+  Behaviour change: a default a member cleared after the stamp stays cleared (woow4 set it again on
+  every start).
+- Fix: the hook's wait for the default plugins pass had a gap: stage2's background installer answers
+  `start_ready` before its child takes the installer lock, so the lock could be free for a moment while
+  the pass was still to come. `--pre-start` now first waits until no `hermes_cli.default_plugins` child
+  is alive (a foreground `ensure` is not one), then for the installer lock, within the same 180 s
+  (the Home Assistant add-on 0.1.22's `035-woow-first-config` does the same).
+- Fix (build reproducibility, as the Home Assistant add-on 0.1.23): the Containerfile pinned only
+  `ddgs==9.16.0`, so primp, its HTTP client, was resolved at build time: the woow2 that the release CI
+  built has primp 2.0.2 (image-ci run 50690070186). primp 2.0.3 reached PyPI on 2026-12-24 14:51 UTC,
+  but the build runs uv in the base's /opt/hermes, whose pyproject.toml sets `exclude-newer = "3 days"`,
+  so a woow2 built on a host from 2026-12-27 14:51 UTC on has 2.0.3 (as a CI rebuild of the same source
+  on 2026-12-27 did, run 52175428175), while one built before has 2.0.2 (a test host's woow2, built
+  2026-12-25, has 2.0.2). Hosts build the image themselves, so two hosts on the same tag could run
+  different primp; on a host whose woow2 has 2.0.3, upgrading to woow5 moves primp back from 2.0.3 to
+  2.0.2.
+  ddgs and primp are now installed from `container/deps/ddgs.txt` with
+  `--require-hashes --no-deps --no-cache` at the versions of the release CI's woow2 (ddgs 9.16.0,
+  primp 2.0.2; the same as HA, whose published 0.1.21 image has them); `click` and `lxml`, which ddgs
+  needs from the digest-pinned base, are listed in `ddgs-base.txt` (8.5.0, 6.1.3). `container/deps/check-deps.py` runs right after
+  the install and fails the build when a version, a doubled package or an unpinned requirement drifts,
+  or when the uv download cache exists; the last build proof also refuses `/root/.cache/uv`. The old
+  install line (no `--no-cache`, uv's default cache under root's home) leaves the download cache there
+  with nothing reading it: 17.6 MB (61 files) in the woow2 and woow3 images built on a test host, and
+  about 1.7 MB in the HA add-on 0.1.21 image, which has the same line and base. The primp hash is the amd64
+  (`cp310-abi3` manylinux x86_64) wheel only, like the image. A base bump that changes click or lxml
+  stops the build at check-deps until `ddgs-base.txt` is updated.
+- Tests: `tests/first-config-test.sh` adds the pre-woow5 volume (only the missing defaults set, before
+  the services; the service then reads none), a failing `config set` (no defaults stamp, the service
+  retries), a default cleared after both stamps, and the real installer wait with real `python3`
+  against a fake installer child (waited, bare child, foreground `ensure` not waited for, still alive
+  at the deadline: nothing written). Image CI `tests/image-test.sh` adds F6u: an old volume (made with
+  this image, two defaults unset, defaults stamp removed), the member's Dashboard install the moment
+  the Dashboard answers, then the gate: the hook set the two defaults, the service wrote 0 lines, the
+  plugin is still enabled and answers. Its control (hook replaced by a no-op) must show the service
+  writing after the start, so the gate is known to catch the old behaviour; whether the plugin got
+  lost there is a race and only printed as INFO. B2 and B6 also check the defaults stamp and that the
+  defaults a compose-era volume lacks are written before the services.
+- Tests (deps): `tests/test-deps-pin.py` (repo-checks) checks the install line, the pin files, and
+  check-deps on made-up package folders (passes on a match, fails on primp 2.0.3, a newer base lxml, a
+  missing click, a new unpinned requirement, primp installed twice, a uv cache left, an unhashed line).
+  Image CI `tests/test-deps-image.py` runs check-deps with the image's own Python, `ddgs --help`, and
+  Hermes' own ddgs search worker as uid 1000 without a network (it must fail on the network, not on an
+  import); a second step does one real search and only reports.
+- Docs: README (en/zh-TW), the unit comment and docs/upgrade-0.23.6.md describe the defaults stamp; the
+  README provisioning row no longer lists a browser default (removed in 0.23.6).
+- Settings page: MiniMax, OpenRouter, LiteLLM API keys and the GitHub token can be cleared (`clearable`).
+  Clearing removes the line from `hermes.env`; on the next start `03-woow-dotenv` (image
+  `v0.23.6-woow5`) removes the copy it wrote in `/opt/data/.env` while that copy still has the value it
+  wrote (SHA-256 in `/opt/data/.woow-dotenv/`), and for OpenRouter also the same value in
+  `config.yaml`'s model routes (replaced by `__OPENROUTER_API_KEY__`). A key changed in the dashboard
+  since then is kept and logged as `kept <KEY>`; keys only ever set in the dashboard are not touched.
+  Up to `v0.23.6-woow4` an empty value was skipped and the old key stayed in use. Same behaviour as
+  the HA add-on 0.1.20 and the PaaS service page.
+- A key whose `hermes.env` line was already removed by hand under an earlier image is removed from
+  `/opt/data/.env` on the first start of `v0.23.6-woow5`, under the same rule.
+- Settings engine 2.0.7 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by
+  `tests/app-settings.sh`): when the background run of a settings change fails (installer exit code,
+  or `hermes-agent.service` not coming back after its try-restart), the engine puts the changed env
+  keys back to their earlier values and runs the installer, or restarts the unit, again with them; the
+  page says 已回退 and offers no 重新套用. A key changed or cleared in the same save keeps its new state
+  and is named in the message. `podman secret create` passes `--replace` only for an existing secret
+  (this package keeps its keys in `hermes.env`, so that part does not change anything here).
+  Requires a Cockpit release that binds replays for engine 2.0.7: update Cockpit first.
+
+## [0.23.6-quadlet.3] - 2026-12-28
 
 Pins plugin tag `v0.1.5-rc.6` (`d16b7ec0`, same tree as the reviewed candidate `1afcf354`) in
 `docs/agent-connect-rc6-update.sh`; `tests/test-rc6-pin.py` keeps the pin equal to the tag commit.
 
 - Propose package `v0.23.6-quadlet.3` and local image `v0.23.6-woow4`; core 0.23.6 commit and official
   base digest stay unchanged. `v0.23.6-quadlet.2` / `v0.23.6-woow3` are skipped and never published: a
-  first build of the settings-page change below already used that image tag on a test host (hosts never
-  rebuild an existing tag). That change ships in this version instead.
+  first build of the settings-page change (#25) already used that image tag on a test host (hosts never
+  rebuild an existing tag). #25 was merged after this version was published and ships in
+  `v0.23.6-quadlet.4` / `v0.23.6-woow5`.
 - Bake the canonical Agent Connect `0.1.5-rc.5` host files from
   `862c154e49e3f43efbfc339aca8b348eb0c3d09e` byte-for-byte (only `dashboard_control.py`
   changes, `542cb4cd…` → `10a3e345…`): Stop, Disable and Delete also accept a browser-attested
@@ -51,24 +140,6 @@ Pins plugin tag `v0.1.5-rc.6` (`d16b7ec0`, same tree as the reviewed candidate `
 - Test fix: the upgrade rehearsal's seed waits for Hermes's detached default-plugin installer before it
   snapshots files (`installer_lock`, and any `.install-*`/`.update-*` left in `plugins/` fails the seed);
   `tests/test-upgrade-seed-quiescence.py` reproduces the race without an image.
-- Settings page: MiniMax, OpenRouter, LiteLLM API keys and the GitHub token can be cleared (`clearable`).
-  Clearing removes the line from `hermes.env`; on the next start `03-woow-dotenv` (image
-  `v0.23.6-woow4`) removes the copy it wrote in `/opt/data/.env` while that copy still has the value it
-  wrote (SHA-256 in `/opt/data/.woow-dotenv/`), and for OpenRouter also the same value in
-  `config.yaml`'s model routes (replaced by `__OPENROUTER_API_KEY__`). A key changed in the dashboard
-  since then is kept and logged as `kept <KEY>`; keys only ever set in the dashboard are not touched.
-  Up to `v0.23.6-woow2` an empty value was skipped and the old key stayed in use. Same behaviour as
-  the HA add-on 0.1.20 and the PaaS service page.
-- A key whose `hermes.env` line was already removed by hand under an earlier image is removed from
-  `/opt/data/.env` on the first start of `v0.23.6-woow4`, under the same rule.
-- Settings engine 2.0.7 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by
-  `tests/app-settings.sh`): when the background run of a settings change fails (installer exit code,
-  or `hermes-agent.service` not coming back after its try-restart), the engine puts the changed env
-  keys back to their earlier values and runs the installer, or restarts the unit, again with them; the
-  page says 已回退 and offers no 重新套用. A key changed or cleared in the same save keeps its new state
-  and is named in the message. `podman secret create` passes `--replace` only for an existing secret
-  (this package keeps its keys in `hermes.env`, so that part does not change anything here).
-  Requires a Cockpit release that binds replays for engine 2.0.7: update Cockpit first.
 - Docs: describe Hermes 0.23.6 (checked against upstream `a6d60eda`) where the README,
   README_zh-TW and the unit comments still described v0.22.5: dashboard `Host` acceptance on
   the `0.0.0.0` bind, `HERMES_DASHBOARD_INSECURE`/`_TUI`, the default uid 10000 and stage2's

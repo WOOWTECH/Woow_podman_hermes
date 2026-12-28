@@ -1,13 +1,16 @@
 # Hermes 0.23.6 Podman candidate and native upgrade
 
-The current follow-up proposes package `v0.23.6-quadlet.3` and local image
-`localhost/woow-hermes-agent:v0.23.6-woow4`: the same core with the canonical
-Agent Connect rc5 host bytes (also the rc6 host bytes), and the staged rc6
-plugin update and rollback in [Agent Connect rc6](agent-connect-rc6.md).
-It also carries the settings-page change (provider keys can be cleared,
-settings engine 2.0.7). `v0.23.6-quadlet.2` / `v0.23.6-woow3` are skipped and
-never published: a first build of that settings-page change already used that
-image tag on a test host, and hosts never rebuild an existing tag. The published `v0.23.6-quadlet.1` / `v0.23.6-woow2` baked rc4
+The current follow-up proposes package `v0.23.6-quadlet.4` and local image
+`localhost/woow-hermes-agent:v0.23.6-woow5`: `v0.23.6-quadlet.3` / `v0.23.6-woow4`
+(the same core with the canonical Agent Connect rc5 host bytes, also the rc6 host
+bytes, and the staged rc6 plugin update and rollback in
+[Agent Connect rc6](agent-connect-rc6.md)) plus the defaults of an existing volume
+written before the Dashboard starts, and the settings-page change (provider keys
+can be cleared, settings engine 2.0.7; merged as #25 after `v0.23.6-quadlet.3`
+was published, so it ships in this version; see the CHANGELOG).
+`v0.23.6-quadlet.2` / `v0.23.6-woow3` are skipped and never published: a first
+build of that settings-page change already used that image tag on a test host,
+and hosts never rebuild an existing tag. The published `v0.23.6-quadlet.1` / `v0.23.6-woow2` baked rc4
 host bytes ([rc5 notes](agent-connect-rc5.md) cover the step between). The released `v0.23.6-quadlet` image
 `v0.23.6-woow1` uses the same core 0.23.6; its assets remain unchanged.
 The earlier `v0.23.4-quadlet` used core `v0.22.5-woow4`. Package and core versions
@@ -42,8 +45,8 @@ runtime errors.
 The upgrade rehearsal seeds synthetic main/named-profile history, config,
 provider settings, plugin installation markers and Agent Connect state. It
 stops the old container, exports a cold backup, boots the candidate on the
-same volume and checks content and preserved existing sessions for woow2→woow4
-(woow1→woow2 for the previous follow-up).
+same volume and checks content and preserved existing sessions for woow2→woow5
+(woow2→woow4 and woow1→woow2 for the previous follow-ups).
 The core and credential binding remain unchanged for this follow-up. Historically, core
 0.23.6 binds Basic-auth sessions to the configured credentials and adds
 revocation; a cookie issued by 0.22.5 requires one re-login. The retained optional credential-transition lane covers that older core boundary;

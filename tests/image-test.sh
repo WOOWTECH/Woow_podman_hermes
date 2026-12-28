@@ -15,13 +15,18 @@
 #    Dashboard answers, while hermes-provision.service runs: the plugin stays enabled, the first-start
 #    writes ran before the services (cont-init 05-woow-first-config) and the service wrote nothing.
 #    The same drill with that hook replaced by a no-op is printed as INFO (a race: not gated)
+# F6u the same drill on a volume from before woow5 (tools/plugins stamped, no defaults stamp, two defaults
+#    unset): the hook fills the missing defaults before the Dashboard starts, the service writes nothing
+#    and the plugin stays enabled. The control (hook replaced by a no-op) must show the service writing
+#    after the start, which is what the gate catches; whether the plugin got lost there is INFO (a race)
 # B3 /opt/data/.env: a key from the env file (MiniMax, LiteLLM) is applied once; a key edited in the dashboard survives
 #    a restart; a changed env-file value is applied; secrets the unit manages are stripped
 # B4 a dashboard login survives a restart (HERMES_DASHBOARD_BASIC_AUTH_SECRET)
 # B5 the unattended approval gate (tests/test-approval-gate.py) and the scoped prompt GC
 #    (tests/run-scoped-prompt-gc-image.py) inside the image
 # B6 a volume carried over from the compose stack (everything owned by uid 1000) boots and
-#    provisions without an ownership change, and its stale ui-tui copy is removed
+#    provisions without an ownership change, and its stale ui-tui copy is removed; the defaults it
+#    lacks are written before the services, so the service writes none
 # B7 nothing but stage2's account remap is written into the image layer
 # P1 the Paseo wrapper keeps upstream's privilege drop: `podman exec ... hermes` as root runs as 1000
 # P2 the dashboard carries the Paseo host adapter (/api/hermes-paseo-host/*) behind its login
@@ -53,8 +58,8 @@ check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/hermes-image-test.XXXXXX")
 chmod 700 "$T"
 cleanup() {
-  podman rm -f -t 10 "$PFX-race" "$PFX-f6" "$PFX-f6c" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" "$PFX-gc" "$PFX-approval" "$PFX-mobile" >/dev/null 2>&1 || true
-  podman volume rm -f "$PFX-data-race" "$PFX-data-f6" "$PFX-data-f6c" "$PFX-data" "$PFX-data-uid1000" "$PFX-data-paseo" >/dev/null 2>&1 || true
+  podman rm -f -t 10 "$PFX-race" "$PFX-f6" "$PFX-f6c" "$PFX-f6u" "$PFX-f6uc" "$PFX-f6up" "$PFX-1" "$PFX-2" "$PFX-3" "$PFX-4" "$PFX-gc" "$PFX-approval" "$PFX-mobile" >/dev/null 2>&1 || true
+  podman volume rm -f "$PFX-data-race" "$PFX-data-f6" "$PFX-data-f6c" "$PFX-data-f6u" "$PFX-data-f6uc" "$PFX-data" "$PFX-data-uid1000" "$PFX-data-paseo" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
 trap cleanup EXIT
@@ -148,10 +153,11 @@ from pm.plugins_state import read_home_selection
 s=(read_home_selection(get_hermes_home()) or {}).get("plugins") or {}
 print(json.dumps(sorted(s.get("enabled") or [])))'
 # f6_drill <container> <volume> [podman run args...]: sets F6_UP F6_INSTALL F6_SEL1 F6_PROV_RC F6_SEL2 F6_STATUS
+# (an existing volume is used as it is: F6u)
 f6_drill() {
   local c=$1 v=$2 i t0 prov
   shift 2
-  podman volume create "$v" >/dev/null
+  podman volume exists "$v" || podman volume create "$v" >/dev/null
   t0=$SECONDS
   podman run -d --name "$c" --env-file "$T/env" --memory=4g --shm-size=1g "$@" \
     -v "$v:/opt/data" "$IMAGE" gateway run >/dev/null
@@ -204,6 +210,64 @@ check "F6 disk-cleanup and security-guidance are enabled" has "$F6_SEL2" disk-cl
 check "F6 the plugin answers its status route (not 404 PLUGIN not found)" test "$F6_STATUS" = 200
 podman rm -f -t 10 "$PFX-f6" >/dev/null 2>&1
 podman volume rm -f "$PFX-data-f6" >/dev/null 2>&1
+
+# ---- F6u -----------------------------------------------------------------------------------------
+# A volume made before woow5 has .woow-policy-v1 but not .woow-defaults-v1. When it also lacks defaults
+# (r23 on a Podman host: two keys unset on a woow2 volume), woow4's service set them 28 and 35 s after
+# the Dashboard answered, with the same whole-file rewrite as F6. The old volume is made with this image:
+# a first start, then web.search_backend / web.extract_backend unset and the defaults stamp removed.
+F6U_KEYS="web.search_backend web.extract_backend"
+f6u_prepare() { # f6u_prepare <volume>
+  local v=$1 c=$PFX-f6up k
+  podman volume create "$v" >/dev/null || return 1
+  podman run -d --name "$c" --env-file "$T/env" --memory=4g --shm-size=1g \
+    -v "$v:/opt/data" "$IMAGE" gateway run >/dev/null || return 1
+  wait_up "$c" || return 1
+  for k in $F6U_KEYS; do
+    podman exec -u hermes "$c" /opt/hermes/.venv/bin/hermes config unset "$k" >/dev/null 2>&1 || return 1
+    [[ -z $(podman exec -u hermes "$c" /opt/hermes/.venv/bin/hermes config get "$k" 2>/dev/null) ]] || return 1
+  done
+  podman exec -u hermes "$c" rm -f /opt/data/.woow-defaults-v1 || return 1
+  podman exec "$c" test -f /opt/data/.woow-policy-v1 || return 1
+  podman rm -f -t 30 "$c" >/dev/null
+}
+f6u_service_lines() { grep -cE 'tools and plugins enabled|: set ' "$T/$1-provision.log"; }
+
+check "F6u control: an old volume is prepared (tools/plugins stamped, two defaults unset, no defaults stamp)" \
+  f6u_prepare "$PFX-data-f6uc"
+f6_drill "$PFX-f6uc" "$PFX-data-f6uc" -v "$T/f6-noop-hook:/etc/cont-init.d/05-woow-first-config:ro"
+f6uc_lines=$(f6u_service_lines "$PFX-f6uc")
+if has "$F6_SEL2" hermes-paseo; then f6uc=kept; else f6uc=LOST; fi
+printf 'INFO F6u control without 05-woow-first-config: the plugin was %s (service wrote: %s lines)\n' "$f6uc" "$f6uc_lines"
+check "F6u control: without the hook the service writes the missing defaults after the start ($f6uc_lines lines; the gate below catches this)" \
+  test "$f6uc_lines" -gt 0
+podman rm -f -t 10 "$PFX-f6uc" >/dev/null 2>&1
+podman volume rm -f "$PFX-data-f6uc" >/dev/null 2>&1
+
+check "F6u an old volume is prepared (tools/plugins stamped, two defaults unset, no defaults stamp)" \
+  f6u_prepare "$PFX-data-f6u"
+f6_drill "$PFX-f6u" "$PFX-data-f6u"
+check "F6u the Dashboard answers on the old volume" test "$F6_UP" -ge 0
+check "F6u the install answered 200 with enabled:true" installed
+check "F6u hermes-paseo is in plugins.enabled right after the install" has "$F6_SEL1" hermes-paseo
+check "F6u woow-provision (hermes-provision.service) exits 0" test "$F6_PROV_RC" = 0
+for k in $F6U_KEYS; do
+  check "F6u the hook set the missing $k before the services" \
+    grep -qE "^woow-provision --pre-start: set $k = " "$T/$PFX-f6u-container.log"
+done
+no_pre_enable() { ! grep -qF 'woow-provision --pre-start: tools and plugins enabled' "$T/$PFX-f6u-container.log"; }
+check "F6u ... without enabling tools/plugins again (stamped)" no_pre_enable
+f6u_lines=$(f6u_service_lines "$PFX-f6u")
+check "F6u the service wrote nothing after the start ($f6u_lines lines)" test "$f6u_lines" = 0
+check "F6u hermes-paseo is still enabled after the service finished" has "$F6_SEL2" hermes-paseo
+check "F6u every plugin enabled right after the install is still enabled" subset "$F6_SEL1" "$F6_SEL2"
+check "F6u the plugin answers its status route" test "$F6_STATUS" = 200
+C=$PFX-f6u
+check "F6u web.search_backend is back to ddgs" test "$(cfg web.search_backend 2>/dev/null)" = ddgs
+check "F6u web.extract_backend is back to parallel" test "$(cfg web.extract_backend 2>/dev/null)" = parallel
+check "F6u the defaults stamp is written" in_c 'test -f /opt/data/.woow-defaults-v1'
+podman rm -f -t 10 "$PFX-f6u" >/dev/null 2>&1
+podman volume rm -f "$PFX-data-f6u" >/dev/null 2>&1
 write_env "imagetest-minimax-1"   # B1-B4 expect the env file the B2 race used
 
 # ---- B1 ------------------------------------------------------------------------------------------
@@ -224,6 +288,7 @@ for kv in web.search_backend=ddgs web.extract_backend=parallel \
   check "B2 ${kv%%=*} is ${kv#*=} (got $got)" test "$got" = "${kv#*=}"
 done
 check "B2 the tools/plugins stamp is set" in_c 'test -f /opt/data/.woow-policy-v1'
+check "B2 the defaults stamp is set" in_c 'test -f /opt/data/.woow-defaults-v1'
 
 # ---- B3/B4 ---------------------------------------------------------------------------------------
 check "B3 MINIMAX_API_KEY from the env file is in /opt/data/.env" test "$(envkey MINIMAX_API_KEY)" = imagetest-minimax-1
@@ -288,7 +353,12 @@ podman run --rm --name "$PFX-seed" --user 0 -v "$PFX-data-uid1000:/opt/data" --e
   chown -R 1000:1000 /opt/data; chmod 700 /opt/data; chmod 600 .env' >/dev/null
 C=$PFX-2
 check "B6 the container boots on a uid-1000 (compose-era) volume" start "$C" "$PFX-data-uid1000"
-check "B6 woow-provision exits 0 on it" podman exec "$C" /usr/local/bin/woow-provision --wait 300
+b6_prov=$(podman exec "$C" /usr/local/bin/woow-provision --wait 300 2>&1); b6_rc=$?
+check "B6 woow-provision exits 0 on it" test "$b6_rc" = 0
+check "B6 the defaults the volume lacked were set before the services (05-woow-first-config)" \
+  bash -c "podman logs $C 2>&1 | grep -q '^woow-provision --pre-start: set web.search_backend = ddgs'"
+b6_no_set() { ! grep -q ': set ' <<<"$b6_prov"; }
+check "B6 ... so woow-provision sets none after the start" b6_no_set
 other=$(in_c 'find /opt/data -path /opt/data/.woow-dotenv -prune -o \( ! -uid 1000 -o ! -gid 1000 \) -print' | head -5)
 check "B6 every file still belongs to 1000:1000 (only .woow-dotenv is root's)" test -z "$other"
 check "B6 the stale /opt/data/ui-tui copy is gone" in_c 'test ! -e /opt/data/ui-tui'

@@ -61,6 +61,20 @@ jobs:
         id: build
         run: scripts/build-image.sh --target slim
 
+      # ddgs and what it needs are the pinned versions (container/deps), no uv cache, the ddgs CLI
+      # starts and Hermes' own ddgs search worker imports them (no network: a network error, not an
+      # import error).
+      - name: Pinned ddgs dependencies in the candidate image
+        id: deps
+        run: python3 tests/test-deps-image.py localhost/woow-hermes-agent:v0.23.6-woow5
+
+      # One real search through the same worker. Search engines may refuse runner addresses, so this
+      # step only reports; read its log for the result.
+      - name: Live ddgs search through Hermes' worker (network, report only)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 tests/test-deps-image.py localhost/woow-hermes-agent:v0.23.6-woow5 --live
+
       - name: Canonical rc5 native module forwarding and Dashboard PM bootstrap
         id: launcher
         run: |
@@ -68,14 +82,14 @@ jobs:
             --tmpfs /tmp:rw,size=256m,mode=1777 -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$PWD/tests:/t:ro" \
             -v "$PWD/tests/fixtures/paseo-launcher/sitecustomize.py:/opt/hermes/sitecustomize.py:ro" \
-            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow4 \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow5 \
             /t/test-paseo-launcher.py | tee "$RUNNER_TEMP/podman-launcher.json"
 
       - name: Upstream provenance matches the exact core release
         id: provenance
         run: |
           podman run --rm --network none -v "$PWD:/repo:ro" \
-            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow4 \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow5 \
             /repo/container/patches/upstream-version.py
 
       - name: Record built image identity without runtime credentials
@@ -116,7 +130,7 @@ jobs:
           PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc6-runtime.json
         run: |
           python3 tests/paseo-runtime-image.py --old localhost/woow-hermes-agent:v0.23.6-woow2 \
-            --new localhost/woow-hermes-agent:v0.23.6-woow4
+            --new localhost/woow-hermes-agent:v0.23.6-woow5
 
       - name: Existing data, native re-login and restored old session survive upgrade and rollback
         id: upgrade
@@ -124,7 +138,7 @@ jobs:
           UPGRADE_RECEIPT_PATH: ${{ runner.temp }}/podman-upgrade-receipt.json
         run: |
           python3 tests/upgrade-image.py --old localhost/woow-hermes-agent:v0.23.6-woow2 \
-            --new localhost/woow-hermes-agent:v0.23.6-woow4 --session-policy preserve
+            --new localhost/woow-hermes-agent:v0.23.6-woow5 --session-policy preserve
 
       - name: Candidate boot, provisioning, auth and host adapter contracts
         id: fresh
@@ -136,6 +150,7 @@ jobs:
         if: always()
         env:
           BUILD_OUTCOME: ${{ steps.build.outcome }}
+          DEPS_OUTCOME: ${{ steps.deps.outcome }}
           LAUNCHER_OUTCOME: ${{ steps.launcher.outcome }}
           RUNTIME_OUTCOME: ${{ steps.runtime.outcome }}
           LAUNCHER_NEGATIVE_OUTCOME: ${{ steps.launcher_negative.outcome }}
@@ -147,7 +162,7 @@ jobs:
           python3 - <<'PY'
           import json, os, pathlib, subprocess
           outcomes = {name.lower(): os.environ[name + '_OUTCOME']
-              for name in ('BUILD', 'LAUNCHER', 'LAUNCHER_NEGATIVE', 'RUNTIME', 'FRESH', 'PROVENANCE', 'NEGATIVE', 'UPGRADE')}
+              for name in ('BUILD', 'DEPS', 'LAUNCHER', 'LAUNCHER_NEGATIVE', 'RUNTIME', 'FRESH', 'PROVENANCE', 'NEGATIVE', 'UPGRADE')}
           receipt = {'source_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
               'run_id': os.environ['GITHUB_RUN_ID'], 'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
               'outcomes': outcomes, 'acceptance_passed': all(x == 'success' for x in outcomes.values()),

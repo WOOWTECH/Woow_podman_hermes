@@ -1,4 +1,4 @@
-"""03-woow-dotenv (Podman): a provider key cleared on the settings page is removed (0.23.6-quadlet.3).
+"""03-woow-dotenv (Podman): a provider key cleared on the settings page is removed (0.23.6-quadlet.4).
 
 The settings page removes the hermes.env line; the unit then starts without the variable. Up to
 v0.23.6-woow2 the hook skipped an empty value, so the copy in /opt/data/.env (and OpenRouter's copy in
