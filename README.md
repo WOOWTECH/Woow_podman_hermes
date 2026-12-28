@@ -118,8 +118,10 @@ Hermes itself copies the provider keys into the data volume (`/opt/data/.env`, 0
 into the model routes in `config.yaml`). That is how the dashboard TUI reads them. The boot hook
 `03-woow-dotenv` writes `MINIMAX_API_KEY`, `OPENROUTER_API_KEY`, `LITELLM_API_KEY` and `GITHUB_TOKEN` there **only when
 their value in `hermes.env` changed** since the last start, so a key edited in the dashboard is kept
-across restarts (0.20.0 rewrote the file on every boot). An empty value in `hermes.env` leaves the
-file alone; delete a key in the dashboard. The secrets the unit manages are stripped from that file,
+across restarts (0.20.0 rewrote the file on every boot). Clearing a key on the settings page (or
+removing its line from `hermes.env`) removes the copy the hook wrote, and for OpenRouter the same value
+in the model routes, on the next start; a key changed in the dashboard since then stays and is
+deleted in the dashboard. The secrets the unit manages are stripped from that file,
 because a copy there would override the podman secret.
 
 ### Cockpit settings page
@@ -139,9 +141,10 @@ On failure the old path remains in place, or the file stays absent if it was abs
 | Dashboard public URL (advanced; asks for confirmation) | `HERMES_DASHBOARD_PUBLIC_URL` and `HERMES_BASE_URL`, always equal | a restart of `hermes-agent` |
 | Extra environment variables (advanced) | `~/.config/hermes/hermes-extra.env` (0600), the unit's second `EnvironmentFile=` | a restart of `hermes-agent` |
 
-- A key is never shown, and an empty value keeps the stored one. A key **cannot be cleared** there:
-  `03-woow-dotenv` copies a key to `/opt/data/.env` only when it changes and never deletes one, so a
-  cleared line would leave the old key in use. Delete a key in the dashboard.
+- A key is never shown, and an empty value keeps the stored one. **Clear** (清除) removes its line from
+  `hermes.env`; on the restart `03-woow-dotenv` removes the copy it wrote in `/opt/data/.env` (for
+  OpenRouter also the same value in the model routes). A key changed in the dashboard since then is
+  kept; delete that one in the dashboard.
 - The public URL must be an exact origin (`scheme://host[:port]`, no path, no trailing slash), the
   grammar `install.sh` checks. A path-prefixed URL (OAuth only) is still set in `hermes.env` by hand.
 - The extra variables reach the processes of the container, like `MCP_*` lines in `hermes.env`; a
