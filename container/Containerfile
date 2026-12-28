@@ -1,8 +1,8 @@
 # Woow Hermes Agent image - replaces deploy.sh's in-container mutations with build steps.
 #
 #   podman build --format=docker --target slim \
-#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow5 \
-#     -t localhost/woow-hermes-agent:v0.23.6-woow5 -f container/Containerfile container/
+#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow6 \
+#     -t localhost/woow-hermes-agent:v0.23.6-woow6 -f container/Containerfile container/
 #
 # Targets
 #   slim (default)  upstream image + exactly what deploy.sh did to the running container. Parity with
@@ -80,6 +80,7 @@ RUN python3 -c 'import pm; pm.ensure("pnpm"); problems = pm.activate(); assert n
 # reviewed source hash does not match, so a base bump that moves the code fails the build.
 #   upstream-contract.py  exercises the native login/OAuth state+issuer and approval contracts
 #   scoped-prompt-gc.py   deleting a session reclaims only the prompts that session referenced
+#   upstream-1.0.1-dashboard.py  the upstream hermes-agent 1.0.1 security fix (Dashboard), backported
 COPY patches/ /tmp/woow-patches/
 COPY upstream.json /opt/woow/upstream.json
 COPY patches/upstream-version.py /opt/woow/verify-upstream.py
@@ -87,6 +88,8 @@ RUN python3 /opt/woow/verify-upstream.py \
  && python3 /tmp/woow-patches/upstream-contract.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py --check \
+ && python3 /tmp/woow-patches/upstream-1.0.1-dashboard.py \
+ && python3 /tmp/woow-patches/upstream-1.0.1-dashboard.py --check \
  && rm -rf /opt/hermes/__pycache__ \
  && find /opt/hermes/hermes_cli /opt/hermes/tools /opt/hermes/persistence /opt/hermes/approval -type d -name __pycache__ -prune -exec rm -rf {} + \
  && rm -rf /tmp/woow-patches

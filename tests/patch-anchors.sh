@@ -3,6 +3,9 @@
 # before a build gets that far:
 #   - container/patches/scoped-prompt-gc.py accepts the upstream session module (its reviewed source
 #     hash) and its output passes its own --check
+#   - container/patches/upstream-1.0.1-dashboard.py: --check refuses the unpatched source, the
+#     patch applies to the reviewed source hashes, its output passes --check, and a changed source is
+#     refused without writing either file
 #   - the upstream contracts that replaced the dropped iss-callback / iss-permissive patches and the
 #     approval patch are still there (the same anchors upstream-contract.py and the Containerfile
 #     build proof rely on)
@@ -30,7 +33,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 files=(persistence/sqlite/conversation/_store/sessions.py hermes_cli/web_routers/mcp.py
   tools/mcp/oauth.py tools/mcp/dashboard_oauth.py approval/gate.py
-  hermes_cli/web_server.py hermes_cli/plugins_cmd.py docker/hermes-exec-shim.sh docker/s6-rc.d/dashboard/run)
+  hermes_cli/web_server.py hermes_cli/plugins_cmd.py docker/hermes-exec-shim.sh docker/s6-rc.d/dashboard/run
+  hermes_cli/dashboard_auth/middleware.py hermes_cli/web_git.py)
 for f in "${files[@]}"; do
   mkdir -p "$WORK/$(dirname "$f")"
   if ! curl -fsSL --retry 4 --retry-all-errors -m 30 -o "$WORK/$f" "$BASE/$f"; then
@@ -53,6 +57,35 @@ if python3 "$REPO/container/patches/scoped-prompt-gc.py" --directory "$WORK" >/d
 else
   echo "FAIL scoped-prompt-gc.py does not accept upstream $TAG: review the new session module and update its pins"
   fails=$((fails + 1))
+fi
+
+# upstream-1.0.1-dashboard.py on copies of the two upstream modules.
+FIX="$REPO/container/patches/upstream-1.0.1-dashboard.py"
+FIXW="$WORK/dashboard-fix"
+mkdir -p "$FIXW/hermes_cli/dashboard_auth"
+cp "$WORK/hermes_cli/web_git.py" "$FIXW/hermes_cli/web_git.py"
+cp "$WORK/hermes_cli/dashboard_auth/middleware.py" "$FIXW/hermes_cli/dashboard_auth/middleware.py"
+if ! python3 "$FIX" --directory "$FIXW" --check >/dev/null 2>&1 \
+  && python3 "$FIX" --directory "$FIXW" >/dev/null \
+  && python3 "$FIX" --directory "$FIXW" --check >/dev/null \
+  && python3 "$FIX" --directory "$FIXW" >/dev/null; then
+  echo "ok   upstream-1.0.1-dashboard.py applies to upstream $TAG, verifies, and is idempotent"
+else
+  echo "FAIL upstream-1.0.1-dashboard.py does not accept upstream $TAG: review the new modules and update its pins"
+  fails=$((fails + 1))
+fi
+cp "$WORK/hermes_cli/web_git.py" "$FIXW/hermes_cli/web_git.py"
+cp "$WORK/hermes_cli/dashboard_auth/middleware.py" "$FIXW/hermes_cli/dashboard_auth/middleware.py"
+printf '\n# drift\n' >>"$FIXW/hermes_cli/web_git.py"
+before=$(sha256sum "$FIXW/hermes_cli/dashboard_auth/middleware.py")
+if python3 "$FIX" --directory "$FIXW" >/dev/null 2>&1; then
+  echo "FAIL upstream-1.0.1-dashboard.py accepted a changed source"
+  fails=$((fails + 1))
+elif [[ $(sha256sum "$FIXW/hermes_cli/dashboard_auth/middleware.py") != "$before" ]]; then
+  echo "FAIL upstream-1.0.1-dashboard.py wrote one file before refusing the other"
+  fails=$((fails + 1))
+else
+  echo "ok   upstream-1.0.1-dashboard.py refuses a changed source and writes nothing"
 fi
 
 # anchor <file> <fixed string> <what>

@@ -22,6 +22,10 @@ assert lock["platform"] == "linux/amd64", "OfficeCLI is currently the x64 artifa
 patch = runpy.run_path(str(root / "container/patches/scoped-prompt-gc.py"))
 name = "persistence/sqlite/conversation/_store/sessions.py"
 assert patch["SPECS"][name][0] == lock["source_sha256"][name]
+fix = runpy.run_path(str(root / "container/patches/upstream-1.0.1-dashboard.py"))
+for name, (source, _patched) in fix["FILES"].items():
+    assert source == lock["source_sha256"][name], name
+assert "upstream-1.0.1-dashboard.py --check" in containerfile
 assert "upstream-version.py" in containerfile and "COPY upstream.json /opt/woow/upstream.json" in containerfile
 anchors = (root / "tests/patch-anchors.sh").read_text()
 assert "SKIP patch-anchors" not in anchors

@@ -4,6 +4,14 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [0.23.6-quadlet.5] - 2026-12-29
+
+Follows `v0.23.6-quadlet.4` / `v0.23.6-woow5` (published 2026-12-28); proposes package
+`v0.23.6-quadlet.5` and local image `v0.23.6-woow6`. Core 0.23.6 commit, official base digest, the
+Agent Connect rc5 host bytes and the rc6 pin stay unchanged. The settings engine 2.0.8 change (#27) was merged
+after `v0.23.6-quadlet.4` was published, so it is not in quadlet.4 and ships in this version. Hosts never
+rebuild an existing tag, so woow5 hosts move to woow6 with the normal `scripts/upgrade.sh`.
+
 - Settings engine 2.0.8 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by the tests): after a settings
   change's `try-restart` reports success, the units are watched for 15 seconds; a unit that stops, fails or is
   restarted again and again by systemd in that time (new settings that make the app exit right after it starts)
@@ -11,8 +19,21 @@ All notable changes to the WoowTech Hermes Agent deployment package.
   about 15 seconds longer. The settings page no longer lists units this host does not have, or oneshot jobs a
   timer runs, as "waiting for a restart". Requires a Cockpit that binds replays for engine 2.0.8
   (`BOUND_REPLAY_ENGINES`): update Cockpit first.
+- Security: applies the upstream hermes-agent 1.0.1 security fix (Dashboard) to the 0.23.6 source.
+  `container/patches/upstream-1.0.1-dashboard.diff` is the code part of the upstream change,
+  unchanged except for line offsets; `upstream-1.0.1-dashboard.py` (both vendored byte-for-byte from
+  the HA add-on 0.1.24 candidate, see `container/patches/PROVENANCE`) applies it in the image build
+  with exact context (no fuzz) and fails the build unless both files match their reviewed source
+  hashes before and their pinned hashes after (`--check` runs right after). The two source hashes are
+  added to `container/upstream.json`.
+- Tests: `tests/patch-anchors.sh` applies the fix to the upstream files at the pinned commit, checks
+  that `--check` refuses the unpatched source, that the result verifies and re-runs cleanly, and that a
+  changed source is refused without writing either file; `tests/test-upstream-lock.py` checks the
+  patch's source pins against `container/upstream.json` and that the Containerfile runs `--check`.
+- Image CI builds and tests the candidate as `v0.23.6-woow6`; the upgrade rehearsals still start from
+  the published woow2.
 
-## [0.23.6-quadlet.4] - unreleased
+## [0.23.6-quadlet.4] - 2026-12-28
 
 Follows `v0.23.6-quadlet.3` / `v0.23.6-woow4` (PR #26, published 2026-12-28); proposes package
 `v0.23.6-quadlet.4` and local image `v0.23.6-woow5`. Core 0.23.6 commit, official base digest, the
