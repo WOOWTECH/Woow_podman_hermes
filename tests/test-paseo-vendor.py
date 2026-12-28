@@ -18,8 +18,8 @@ root = Path(__file__).resolve().parents[1]
 vendor = root / 'container/vendor/paseo'
 pin = json.loads((vendor / 'PROVENANCE.json').read_text())
 assert pin['repository'] == 'https://github.com/WOOWTECH/hermes-paseo-plugin'
-assert pin['commit'] == '1636226611225372090017deb583e4c3c9607bc8'
-assert pin['version'] == '0.1.5-rc.4'
+assert pin['commit'] == '862c154e49e3f43efbfc339aca8b348eb0c3d09e'
+assert pin['version'] == '0.1.5-rc.5'
 assert set(pin['sha256']) == {'dashboard_control.py', 'profile_lifecycle.py', 'resource_limits.py', 'hermes'}
 for name, digest in pin['sha256'].items():
     data = (vendor / name).read_bytes()

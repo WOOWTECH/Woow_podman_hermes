@@ -1,8 +1,8 @@
 # Woow Hermes Agent image - replaces deploy.sh's in-container mutations with build steps.
 #
 #   podman build --format=docker --target slim \
-#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow2 \
-#     -t localhost/woow-hermes-agent:v0.23.6-woow2 -f container/Containerfile container/
+#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow4 \
+#     -t localhost/woow-hermes-agent:v0.23.6-woow4 -f container/Containerfile container/
 #
 # Targets
 #   slim (default)  upstream image + exactly what deploy.sh did to the running container. Parity with
@@ -101,10 +101,12 @@ RUN git clone --filter=blob:none https://github.com/obra/superpowers.git /tmp/sp
 #                                        model routes, web/browser/webhook defaults
 #   /opt/woow/fix-model-routes.py        (was config/fix-model-routes.py, podman cp'd by step 9)
 #   /etc/cont-init.d/04-woow-paseo-origin boot: HERMES_PASEO_EXTRA_ORIGIN -> HERMES_PASEO_INGRESS_ORIGIN
+#   /etc/cont-init.d/05-woow-first-config first boot: woow-provision --pre-start, before the dashboard
 COPY rootfs/ /
 COPY fix-model-routes.py /opt/woow/fix-model-routes.py
 RUN chmod 0755 /etc/cont-init.d/020-woow-provision /etc/cont-init.d/03-woow-dotenv \
-               /etc/cont-init.d/04-woow-paseo-origin /usr/local/bin/woow-provision
+               /etc/cont-init.d/04-woow-paseo-origin /etc/cont-init.d/05-woow-first-config \
+               /usr/local/bin/woow-provision
 
 # The Paseo host adapter (vendor/paseo, reviewed source of WOOWTECH/hermes-paseo-plugin, as in the HA
 # add-on): the operator-owned `hermes` entry point installs dashboard_control into `hermes dashboard`
@@ -175,6 +177,7 @@ RUN command -v tmux officecli \
  && env HOME=/tmp/woow-proof HERMES_HOME=/tmp/woow-proof/data /opt/hermes/.venv/bin/python -I -c 'import sys; sys.path[:0] = ["/opt/hermes", "/opt/hermes-paseo-dashboard-control"]; import dashboard_control, profile_lifecycle, resource_limits; from hermes_cli.plugins_cmd import _get_enabled_set, _get_disabled_set' \
  && rm -rf /tmp/woow-proof \
  && test -x /opt/woow/paseo_origin.py && test -x /etc/cont-init.d/04-woow-paseo-origin \
+ && test -x /etc/cont-init.d/05-woow-first-config && test -x /usr/local/bin/woow-provision \
  && test "$(printf 'https://hermes.example.com/' | python3 -I /opt/woow/paseo_origin.py)" = https://hermes.example.com \
  && node -e 'const [a,b,c]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=19)?0:1)' \
  && /opt/hermes/.venv/bin/python3 -c 'from ddgs import DDGS' \

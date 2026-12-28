@@ -1,10 +1,10 @@
 #!/bin/sh
-# Explicit operator recipe. Run inside the reviewed woow2 container as its service UID.
+# Explicit operator recipe. Run inside the reviewed image that bakes the rc5 host, as its service UID.
 # It prepares first, updates the existing clean checkout, and leaves restart/re-enable to the operator.
 set -eu
 umask 077
 : "${HERMES_HOME:?set the existing profile HERMES_HOME}"
-target=1636226611225372090017deb583e4c3c9607bc8
+target=862c154e49e3f43efbfc339aca8b348eb0c3d09e
 plugin=$HERMES_HOME/plugins/hermes-paseo
 test "$(id -u)" != 0
 test ! -L "$HERMES_HOME"
@@ -14,12 +14,12 @@ cd "$plugin"
 test -z "$(git status --porcelain --untracked-files=no)"
 previous=$(git rev-parse HEAD)
 if test "$previous" = "$target"; then
-    echo 'Source already matches rc4; use its normal prepare/status controls.'
+    echo 'Source already matches rc5; use its normal prepare/status controls.'
     exit 0
 fi
 GIT_TERMINAL_PROMPT=0 git fetch origin "$target"
 git merge-base --is-ancestor "$previous" "$target"
-stage=$(mktemp -d "$HERMES_HOME/.agent-connect-rc4-prepare.XXXXXX")
+stage=$(mktemp -d "$HERMES_HOME/.agent-connect-rc5-prepare.XXXXXX")
 printf 'Private preparation/rollback records: %s\n' "$stage"
 printf '%s\n' "$previous" >"$stage/previous-commit"
 git archive "$previous" >"$stage/rollback-source.tar"
@@ -33,11 +33,11 @@ git archive "$target" | tar -x -C "$stage"
 )
 for module in dashboard_control.py profile_lifecycle.py resource_limits.py; do
     cmp -s "$stage/host/$module" "/opt/hermes-paseo-dashboard-control/$module" || {
-        echo 'HOST_PAIR_MISMATCH: use the reviewed woow2 host before preparing rc4' >&2; exit 1;
+        echo 'HOST_PAIR_MISMATCH: use the reviewed rc5 host image before preparing rc5' >&2; exit 1;
     }
 done
 cmp -s "$stage/host/hermes" /opt/hermes/.venv/bin/hermes || {
-    echo 'HOST_PAIR_MISMATCH: use the reviewed woow2 host before preparing rc4' >&2; exit 1;
+    echo 'HOST_PAIR_MISMATCH: use the reviewed rc5 host image before preparing rc5' >&2; exit 1;
 }
 printf 'original-status\n' >"$stage/checkpoint"
 printf '{}\n' | node ./bin/control.mjs status >"$stage/before.json"
@@ -61,5 +61,5 @@ printf 'fast-forward\n' >"$stage/checkpoint"
 git merge --ff-only "$target"
 test "$(git rev-parse HEAD)" = "$target"
 printf 'complete\n' >"$stage/checkpoint"
-echo 'Approved rc4 source prepared and fast-forwarded. Retain the private staging directory and prior runtime releases.'
+echo 'Approved rc5 source prepared and fast-forwarded. Retain the private staging directory and prior runtime releases.'
 echo 'Reload Dashboard; resume only if previously running. Paused/disabled choices stay operator-controlled.'
