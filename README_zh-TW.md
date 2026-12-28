@@ -127,8 +127,9 @@ Cockpit 依 `~/.config/hermes/package-dir` 找到套件。首次安裝停下來�
 | 儀表板公開網址（進階，需再次確認） | `HERMES_DASHBOARD_PUBLIC_URL` 與 `HERMES_BASE_URL`，一律相同 | 重新啟動 `hermes-agent` |
 | 額外環境變數（進階） | `~/.config/hermes/hermes-extra.env`（0600），單元的第二個 `EnvironmentFile=` | 重新啟動 `hermes-agent` |
 
-- 金鑰永遠不會顯示，留空表示不變更。設定頁**不能清除**金鑰：`03-woow-dotenv` 只在金鑰改變時複製到
-  `/opt/data/.env`，從不刪除，清掉 `hermes.env` 那一行，舊金鑰仍會繼續使用。要刪除請在 dashboard 操作。
+- 金鑰永遠不會顯示，留空表示不變更。選「清除」會刪掉 `hermes.env` 的那一行；重新啟動時 `03-woow-dotenv`
+  會移除它寫進 `/opt/data/.env` 的副本（OpenRouter 也會移除 model routes 裡同一把金鑰）。之後在 dashboard
+  改過的金鑰會保留，要在 dashboard 刪除。
 - 公開網址必須是精確 Origin（`scheme://主機[:埠]`，不含路徑與結尾的 `/`），也就是 `install.sh` 檢查的格式。
   帶路徑前綴的網址（只用 OAuth）仍要手動寫進 `hermes.env`。
 - 額外環境變數會傳給容器內的程序，與寫在 `hermes.env` 的 `MCP_*` 相同；兩個檔案有同名變數時以這個檔案為準。

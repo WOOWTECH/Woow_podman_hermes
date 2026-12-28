@@ -141,9 +141,10 @@ On failure the old path remains in place, or the file stays absent if it was abs
 | Dashboard public URL (advanced; asks for confirmation) | `HERMES_DASHBOARD_PUBLIC_URL` and `HERMES_BASE_URL`, always equal | a restart of `hermes-agent` |
 | Extra environment variables (advanced) | `~/.config/hermes/hermes-extra.env` (0600), the unit's second `EnvironmentFile=` | a restart of `hermes-agent` |
 
-- A key is never shown, and an empty value keeps the stored one. A key **cannot be cleared** there:
-  `03-woow-dotenv` copies a key to `/opt/data/.env` only when it changes and never deletes one, so a
-  cleared line would leave the old key in use. Delete a key in the dashboard.
+- A key is never shown, and an empty value keeps the stored one. **Clear** (清除) removes its line from
+  `hermes.env`; on the restart `03-woow-dotenv` removes the copy it wrote in `/opt/data/.env` (for
+  OpenRouter also the same value in the model routes). A key changed in the dashboard since then is
+  kept; delete that one in the dashboard.
 - The public URL must be an exact origin (`scheme://host[:port]`, no path, no trailing slash), the
   grammar `install.sh` checks. A path-prefixed URL (OAuth only) is still set in `hermes.env` by hand.
 - The extra variables reach the processes of the container, like `MCP_*` lines in `hermes.env`; a
