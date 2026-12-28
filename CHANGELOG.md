@@ -6,13 +6,13 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [0.23.6-quadlet.4] - unreleased
 
-Follows `v0.23.6-quadlet.3` / `v0.23.6-woow4` (PR #26, which this change is stacked on); proposes package
+Follows `v0.23.6-quadlet.3` / `v0.23.6-woow4` (PR #26, published 2026-12-28); proposes package
 `v0.23.6-quadlet.4` and local image `v0.23.6-woow5`. Core 0.23.6 commit, official base digest, the
-Agent Connect rc5 host bytes and the rc6 pin stay unchanged. Order with the other open changes:
-`v0.23.6-quadlet.2` / `v0.23.6-woow3` stays with the settings-page change (#25), which keeps that tag
-whichever of #25 and #26 lands first; this entry comes after both, so it needs no renumbering when #25
-lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with the normal
-`scripts/upgrade.sh`.
+Agent Connect rc5 host bytes and the rc6 pin stay unchanged. The settings-page change (#25) was merged
+after `v0.23.6-quadlet.3` was published, so it is not in woow4 and ships in this version (the settings
+entries below). `v0.23.6-quadlet.2` / `v0.23.6-woow3` stay skipped and never published (a first build of
+#25 used that image tag on a test host). Hosts never rebuild an existing tag, so woow4 hosts move to
+woow5 with the normal `scripts/upgrade.sh`.
 
 - Fix (follow-up to r19 F6, seen on a Podman host in r23): on a volume made before this image, which has
   the tools/plugins stamp `.woow-policy-v1` but lacks some of the four defaults (for example a value
@@ -73,16 +73,35 @@ lands. Hosts never rebuild an existing tag, so woow4 hosts move to woow5 with th
   import); a second step does one real search and only reports.
 - Docs: README (en/zh-TW), the unit comment and docs/upgrade-0.23.6.md describe the defaults stamp; the
   README provisioning row no longer lists a browser default (removed in 0.23.6).
+- Settings page: MiniMax, OpenRouter, LiteLLM API keys and the GitHub token can be cleared (`clearable`).
+  Clearing removes the line from `hermes.env`; on the next start `03-woow-dotenv` (image
+  `v0.23.6-woow5`) removes the copy it wrote in `/opt/data/.env` while that copy still has the value it
+  wrote (SHA-256 in `/opt/data/.woow-dotenv/`), and for OpenRouter also the same value in
+  `config.yaml`'s model routes (replaced by `__OPENROUTER_API_KEY__`). A key changed in the dashboard
+  since then is kept and logged as `kept <KEY>`; keys only ever set in the dashboard are not touched.
+  Up to `v0.23.6-woow4` an empty value was skipped and the old key stayed in use. Same behaviour as
+  the HA add-on 0.1.20 and the PaaS service page.
+- A key whose `hermes.env` line was already removed by hand under an earlier image is removed from
+  `/opt/data/.env` on the first start of `v0.23.6-woow5`, under the same rule.
+- Settings engine 2.0.7 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by
+  `tests/app-settings.sh`): when the background run of a settings change fails (installer exit code,
+  or `hermes-agent.service` not coming back after its try-restart), the engine puts the changed env
+  keys back to their earlier values and runs the installer, or restarts the unit, again with them; the
+  page says 已回退 and offers no 重新套用. A key changed or cleared in the same save keeps its new state
+  and is named in the message. `podman secret create` passes `--replace` only for an existing secret
+  (this package keeps its keys in `hermes.env`, so that part does not change anything here).
+  Requires a Cockpit release that binds replays for engine 2.0.7: update Cockpit first.
 
-## [0.23.6-quadlet.3] - unreleased
+## [0.23.6-quadlet.3] - 2026-12-28
 
 Pins plugin tag `v0.1.5-rc.6` (`d16b7ec0`, same tree as the reviewed candidate `1afcf354`) in
 `docs/agent-connect-rc6-update.sh`; `tests/test-rc6-pin.py` keeps the pin equal to the tag commit.
 
 - Propose package `v0.23.6-quadlet.3` and local image `v0.23.6-woow4`; core 0.23.6 commit and official
   base digest stay unchanged. `v0.23.6-quadlet.2` / `v0.23.6-woow3` are skipped and never published: a
-  first build of the settings-page change below already used that image tag on a test host (hosts never
-  rebuild an existing tag). That change ships in this version instead.
+  first build of the settings-page change (#25) already used that image tag on a test host (hosts never
+  rebuild an existing tag). #25 was merged after this version was published and ships in
+  `v0.23.6-quadlet.4` / `v0.23.6-woow5`.
 - Bake the canonical Agent Connect `0.1.5-rc.5` host files from
   `862c154e49e3f43efbfc339aca8b348eb0c3d09e` byte-for-byte (only `dashboard_control.py`
   changes, `542cb4cd…` → `10a3e345…`): Stop, Disable and Delete also accept a browser-attested
@@ -121,24 +140,6 @@ Pins plugin tag `v0.1.5-rc.6` (`d16b7ec0`, same tree as the reviewed candidate `
 - Test fix: the upgrade rehearsal's seed waits for Hermes's detached default-plugin installer before it
   snapshots files (`installer_lock`, and any `.install-*`/`.update-*` left in `plugins/` fails the seed);
   `tests/test-upgrade-seed-quiescence.py` reproduces the race without an image.
-- Settings page: MiniMax, OpenRouter, LiteLLM API keys and the GitHub token can be cleared (`clearable`).
-  Clearing removes the line from `hermes.env`; on the next start `03-woow-dotenv` (image
-  `v0.23.6-woow4`) removes the copy it wrote in `/opt/data/.env` while that copy still has the value it
-  wrote (SHA-256 in `/opt/data/.woow-dotenv/`), and for OpenRouter also the same value in
-  `config.yaml`'s model routes (replaced by `__OPENROUTER_API_KEY__`). A key changed in the dashboard
-  since then is kept and logged as `kept <KEY>`; keys only ever set in the dashboard are not touched.
-  Up to `v0.23.6-woow2` an empty value was skipped and the old key stayed in use. Same behaviour as
-  the HA add-on 0.1.20 and the PaaS service page.
-- A key whose `hermes.env` line was already removed by hand under an earlier image is removed from
-  `/opt/data/.env` on the first start of `v0.23.6-woow4`, under the same rule.
-- Settings engine 2.0.7 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by
-  `tests/app-settings.sh`): when the background run of a settings change fails (installer exit code,
-  or `hermes-agent.service` not coming back after its try-restart), the engine puts the changed env
-  keys back to their earlier values and runs the installer, or restarts the unit, again with them; the
-  page says 已回退 and offers no 重新套用. A key changed or cleared in the same save keeps its new state
-  and is named in the message. `podman secret create` passes `--replace` only for an existing secret
-  (this package keeps its keys in `hermes.env`, so that part does not change anything here).
-  Requires a Cockpit release that binds replays for engine 2.0.7: update Cockpit first.
 - Docs: describe Hermes 0.23.6 (checked against upstream `a6d60eda`) where the README,
   README_zh-TW and the unit comments still described v0.22.5: dashboard `Host` acceptance on
   the `0.0.0.0` bind, `HERMES_DASHBOARD_INSECURE`/`_TUI`, the default uid 10000 and stage2's

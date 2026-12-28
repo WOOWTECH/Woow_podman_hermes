@@ -6,7 +6,7 @@
 # when its value in hermes.env changed since the last start, so a key edited in the dashboard is not
 # wiped on every restart (0.20.0 rewrote the whole file on every boot). Clearing a key on the settings
 # page (its hermes.env line removed) removes the copy this hook wrote, and for OPENROUTER_API_KEY the
-# same value in config.yaml's model routes (0.23.6-quadlet.3; it used to stay in use). A key changed in
+# same value in config.yaml's model routes (0.23.6-quadlet.4; it used to stay in use). A key changed in
 # the dashboard since the hook wrote it is the dashboard's and stays; the log says so.
 set -euo pipefail
 DATA=/opt/data
