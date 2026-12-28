@@ -19,6 +19,11 @@ Local changes:
 - 03-woow-dotenv: the keys come from the container environment (EnvironmentFile=hermes.env), not from
   /data/options.json, and the applied-value hashes live in /opt/data/.woow-dotenv/ (root, 0700)
   because this stack has no /data. jq is not needed.
+- 03-woow-dotenv: clearing a key (its hermes.env line gone) follows the HA add-on 0.1.20 rule (remove
+  the .env copy while it still has the applied value; keep a key changed in the dashboard), and for
+  OPENROUTER_API_KEY also replaces that exact value in config.yaml's model routes with
+  __OPENROUTER_API_KEY__, because woow-provision's fix-model-routes.py copies the key from the
+  environment there and HA never puts it in the environment.
 - 020-woow-provision: unchanged logic; also removes the /opt/data/ui-tui copy that 0.20.0 made.
 - woow-provision: the HA s6 longrun's set_default block (webhook platform, web search/extract
   backends, browser backend) is folded in, because here hermes-provision.service runs it.

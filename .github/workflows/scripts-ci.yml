@@ -50,6 +50,9 @@ jobs:
       - name: Cockpit settings contract
         run: tests/app-settings.sh
 
+      - name: Boot hook clears provider keys (03-woow-dotenv)
+        run: python3 -I -B tests/test-dotenv-clear.py
+
       - name: Cockpit checkout on install and rollback
         run: tests/package-dir.sh
 

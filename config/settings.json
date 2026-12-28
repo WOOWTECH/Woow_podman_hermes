@@ -18,9 +18,10 @@
     {
       "key": "minimax_api_key",
       "label": "MiniMax API 金鑰",
-      "description": "只有在這裡修改時才會寫入 Hermes，在儀表板裡改的金鑰不會被覆蓋。存在權限 0600 的 hermes.env，不會顯示；留空表示不變更。「已設定」只代表 hermes.env 有值，在儀表板輸入的金鑰不算在內。這裡無法清除已寫入的金鑰（Hermes 只在值改變時把它複製到 /opt/data/.env，從不刪除），要移除請在 Hermes 儀表板刪除。儲存後會重新啟動 Hermes。",
+      "description": "只有在這裡修改時才會寫入 Hermes，在儀表板裡改的金鑰不會被覆蓋。存在權限 0600 的 hermes.env，不會顯示；留空表示不變更。「已設定」只代表 hermes.env 有值，在儀表板輸入的金鑰不算在內。選「清除」並儲存會移除從這裡寫入 Hermes 的金鑰；之後在儀表板改過的金鑰會保留，要在儀表板刪除。儲存後會重新啟動 Hermes。",
       "type": "password",
       "maxlength": 1024,
+      "clearable": true,
       "apply": "runtime",
       "env": "MINIMAX_API_KEY",
       "restart": ["hermes-agent.service"]
@@ -28,9 +29,10 @@
     {
       "key": "openrouter_api_key",
       "label": "OpenRouter API 金鑰",
-      "description": "規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes，不會覆蓋在儀表板裡改的金鑰；留空表示不變更，這裡無法清除，要移除請在儀表板刪除。舊版 WebUI 用的 @openai:／GLM 模型路由在第一次佈建時已把金鑰寫進 config.yaml，不會跟著更換，請在儀表板一併更新。儲存後會重新啟動 Hermes。",
+      "description": "規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes，不會覆蓋在儀表板裡改的金鑰；留空表示不變更，選「清除」會移除從這裡寫入的金鑰，也會把 config.yaml 模型路由裡同一把金鑰換成未設定。舊版 WebUI 用的 @openai:／GLM 模型路由在第一次佈建時已把金鑰寫進 config.yaml，之後換金鑰不會跟著更換，請在儀表板一併更新。儲存後會重新啟動 Hermes。",
       "type": "password",
       "maxlength": 1024,
+      "clearable": true,
       "apply": "runtime",
       "env": "OPENROUTER_API_KEY",
       "restart": ["hermes-agent.service"]
@@ -38,9 +40,10 @@
     {
       "key": "litellm_api_key",
       "label": "LiteLLM API 金鑰",
-      "description": "OpenAI 相容閘道（例如 LiteLLM）的金鑰，config.yaml 以 key_env: LITELLM_API_KEY 引用（見說明文件「OpenAI 相容閘道」一節）。規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes；留空表示不變更，這裡無法清除，要移除請在儀表板刪除。儲存後會重新啟動 Hermes。",
+      "description": "OpenAI 相容閘道（例如 LiteLLM）的金鑰，config.yaml 以 key_env: LITELLM_API_KEY 引用（見說明文件「OpenAI 相容閘道」一節）。規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes；留空表示不變更，選「清除」會移除從這裡寫入的金鑰。儲存後會重新啟動 Hermes。",
       "type": "password",
       "maxlength": 1024,
+      "clearable": true,
       "apply": "runtime",
       "env": "LITELLM_API_KEY",
       "restart": ["hermes-agent.service"]
@@ -48,9 +51,10 @@
     {
       "key": "github_token",
       "label": "GitHub token",
-      "description": "提高技能中心（Skills Hub）的 GitHub API 速率上限（每小時 60 次 → 5000 次），不需要任何權限範圍。規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes；留空表示不變更，這裡無法清除，要移除請在儀表板刪除。儲存後會重新啟動 Hermes。",
+      "description": "提高技能中心（Skills Hub）的 GitHub API 速率上限（每小時 60 次 → 5000 次），不需要任何權限範圍。規則同 MiniMax 金鑰：只有在這裡修改時才會寫入 Hermes；留空表示不變更，選「清除」會移除從這裡寫入的金鑰。儲存後會重新啟動 Hermes。",
       "type": "password",
       "maxlength": 1024,
+      "clearable": true,
       "apply": "runtime",
       "env": "GITHUB_TOKEN",
       "restart": ["hermes-agent.service"]

@@ -4,9 +4,10 @@ The current follow-up proposes package `v0.23.6-quadlet.3` and local image
 `localhost/woow-hermes-agent:v0.23.6-woow4`: the same core with the canonical
 Agent Connect rc5 host bytes (also the rc6 host bytes), and the staged rc6
 plugin update and rollback in [Agent Connect rc6](agent-connect-rc6.md).
-`v0.23.6-quadlet.2` / `v0.23.6-woow3` are left to the separate settings-page
-change that already uses that image tag on a test host; hosts never rebuild an
-existing tag. The published `v0.23.6-quadlet.1` / `v0.23.6-woow2` baked rc4
+It also carries the settings-page change (provider keys can be cleared,
+settings engine 2.0.7). `v0.23.6-quadlet.2` / `v0.23.6-woow3` are skipped and
+never published: a first build of that settings-page change already used that
+image tag on a test host, and hosts never rebuild an existing tag. The published `v0.23.6-quadlet.1` / `v0.23.6-woow2` baked rc4
 host bytes ([rc5 notes](agent-connect-rc5.md) cover the step between). The released `v0.23.6-quadlet` image
 `v0.23.6-woow1` uses the same core 0.23.6; its assets remain unchanged.
 The earlier `v0.23.4-quadlet` used core `v0.22.5-woow4`. Package and core versions
