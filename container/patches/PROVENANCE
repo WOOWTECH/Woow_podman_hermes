@@ -111,7 +111,8 @@ Check that prefixing preserves those URLs and still prefixes auth links/actions.
 
 Upstream 1.0.1 Dashboard fix (quadlet.5 / woow6): vendored byte-for-byte from
 https://github.com/WOOWTECH/Woow_ha_hermes_add_on @ 24701b00826511a0269eda91d5cb8a93f8c5a791
-(branch feat/0124-upstream-dashboard-fix-1229, HA add-on 0.1.24 candidate, not yet merged there):
+(HA add-on 0.1.24, WOOWTECH/Woow_ha_hermes_add_on PR #36; both files are byte-identical at that PR's
+head 0a4f3d6a2fc934fe130cc11be04107e9609d0393):
 60ec7e489773fa6e03131c63b51df00fb190a7b2961e2b5a46494184f9aa25a3  hermes/patches/upstream-1.0.1-dashboard.py -> container/patches/upstream-1.0.1-dashboard.py
 fa554d01ef7449762ea27e24de8e548298bce7adcc51eb9d3218a3e55383370f  hermes/patches/upstream-1.0.1-dashboard.diff -> container/patches/upstream-1.0.1-dashboard.diff
 The diff is the code part of the upstream hermes-agent change released in 1.0.1 (NousResearch/hermes-agent

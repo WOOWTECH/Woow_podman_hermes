@@ -22,7 +22,7 @@ rebuild an existing tag, so woow5 hosts move to woow6 with the normal `scripts/u
 - Security: applies the upstream hermes-agent 1.0.1 security fix (Dashboard) to the 0.23.6 source.
   `container/patches/upstream-1.0.1-dashboard.diff` is the code part of the upstream change,
   unchanged except for line offsets; `upstream-1.0.1-dashboard.py` (both vendored byte-for-byte from
-  the HA add-on 0.1.24 candidate, see `container/patches/PROVENANCE`) applies it in the image build
+  the HA add-on 0.1.24 release, see `container/patches/PROVENANCE`) applies it in the image build
   with exact context (no fuzz) and fails the build unless both files match their reviewed source
   hashes before and their pinned hashes after (`--check` runs right after). The two source hashes are
   added to `container/upstream.json`.
