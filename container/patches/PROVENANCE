@@ -108,3 +108,17 @@ The verifier checks each field against its own immutable pin and checks all comm
 
 Login contract: upstream now serves absolute HTTPS font stylesheets, not /fonts assets.
 Check that prefixing preserves those URLs and still prefixes auth links/actions.
+
+Upstream 1.0.1 Dashboard fix (quadlet.5 / woow6): vendored byte-for-byte from
+https://github.com/WOOWTECH/Woow_ha_hermes_add_on @ 24701b00826511a0269eda91d5cb8a93f8c5a791
+(HA add-on 0.1.24, WOOWTECH/Woow_ha_hermes_add_on PR #36; both files are byte-identical at that PR's
+head 0a4f3d6a2fc934fe130cc11be04107e9609d0393):
+60ec7e489773fa6e03131c63b51df00fb190a7b2961e2b5a46494184f9aa25a3  hermes/patches/upstream-1.0.1-dashboard.py -> container/patches/upstream-1.0.1-dashboard.py
+fa554d01ef7449762ea27e24de8e548298bce7adcc51eb9d3218a3e55383370f  hermes/patches/upstream-1.0.1-dashboard.diff -> container/patches/upstream-1.0.1-dashboard.diff
+The diff is the code part of the upstream hermes-agent change released in 1.0.1 (NousResearch/hermes-agent
+merge commit 8ed024908018692c165a698537e1048dea139788), unmodified except that its hunks are rebased onto
+v0.23.6 (a6d60eda): only line offsets differ. The upstream test file of that change is not vendored.
+Source (v0.23.6) -> patched hashes, pinned in upstream-1.0.1-dashboard.py and (source side) in
+container/upstream.json:
+63af4eab435750d03450f0c9bbf3db82fa57aa3fe5e703f60be2fe5fe43093d6 -> 19f45c75300a0044fef0883ab4b099d34b10ac5866c2be448aa762b1a4e56cec  hermes_cli/dashboard_auth/middleware.py
+0f06118abbaf7bc3d4ce574e67ef0312bd8099c41a850aecdc0f21974ee44a8f -> 4e72cac346d56a4fe2189cc863f2ec5d38cc827b1514fab6003017fd774282f4  hermes_cli/web_git.py
