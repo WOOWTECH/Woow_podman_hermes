@@ -60,7 +60,20 @@ fi
 ql_warn "upgrade failed; rolling back to the units saved in $snap/units"
 app_snapshot_restore "$snap/units" || ql_die "rollback failed: no usable snapshot. Inspect $snap and journalctl --user -u hermes-agent.service"
 systemctl --user restart hermes-agent.service || true
-if ql_wait_container_healthy hermes-agent 420 && "$REPO/tests/smoke.sh" --quick; then
+# The quick smoke checks that hermes-provision.service is active. That oneshot runs again after the
+# restart (PartOf=/WantedBy= hermes-agent) and only reaches "active" when woow-provision is done,
+# minutes after the agent is healthy on 1.x. Smoking right after the health wait reported a healthy
+# rollback as "unhealthy too" (seen in the 1.1.2 upgrade rehearsal). Wait until it is active or failed; the smoke then judges.
+# shellcheck disable=SC2317 # called through ql_wait_until
+_rollback_provision_settled() {
+  case $(systemctl --user show -p ActiveState --value hermes-provision.service 2>/dev/null) in
+    active | failed) return 0 ;;
+  esac
+  return 1
+}
+if ql_wait_container_healthy hermes-agent 420 \
+  && { ql_wait_until "${HERMES_ROLLBACK_PROVISION_WAIT_S:-1020}" "hermes-provision.service after the rollback" _rollback_provision_settled || true; } \
+  && "$REPO/tests/smoke.sh" --quick; then
   ql_die "upgrade failed and was rolled back; the previous version is running again"
 fi
 ql_die "upgrade failed and the rollback is unhealthy too. Restore data with: scripts/restore.sh --archive ${data:-<backup>} --confirm-restore $APP"

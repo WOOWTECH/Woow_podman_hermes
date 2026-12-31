@@ -270,7 +270,7 @@ Steps after `install.sh` (or `upgrade.sh`):
    ```
 
    For an existing checkout, use the [staged rc7 update and rollback procedure](docs/agent-connect-rc7.md)
-   after upgrading to image `v0.23.6-woow4` or later (current: `v0.23.6-woow6`). It checks the canonical host/runtime pair, prepares the new
+   after upgrading to image `v0.23.6-woow4` or later (current: `v1.1.2-woow1`). It checks the canonical host/runtime pair, prepares the new
    runtime from private staged source **before stopping** the old daemon, and fast-forwards the same clean
    checkout after success. Preserve state, pairing, selected target, existing admission/ledger controls and
    r5/r4/r3/r2 rollback releases. Keep paused/disabled choices; do not use `plugins install --force` or bypass

@@ -147,7 +147,12 @@ with installer_lock(600):
     files=[home/".env",home/"acceptance-cookie",profile/".env"]
     files += [p for root in (home,profile) for folder in (root/"plugin-data",root/"plugins") for p in folder.rglob("*") if p.is_file()]
     snapshot={str(p.relative_to(home)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+    # Hermes 1.x records the default plugins it installs on the first start in each install ledger
+    # (plugins/.install-metadata.json), so the ledger is compared by rows, not bytes (see verify).
+    ledgers={name:json.loads((home/name).read_text() or "{}") for name in snapshot
+             if name.endswith("plugins/.install-metadata.json")}
 (home/"acceptance-snapshot.json").write_text(json.dumps(snapshot))
+(home/"acceptance-ledgers.json").write_text(json.dumps(ledgers))
 (home/"acceptance-profile-path").write_text(str(profile))
 '''
 verify = '''acceptance_check="imports"
@@ -160,20 +165,42 @@ from pathlib import Path
 from hermes_state import SessionDB
 home=Path("/opt/data")
 snapshot=json.loads((home/"acceptance-snapshot.json").read_text())
+ledgers_path=home/"acceptance-ledgers.json"
+ledgers=json.loads(ledgers_path.read_text()) if ledgers_path.exists() else {}
+profile_root=Path((home/"acceptance-profile-path").read_text())
+def defaults_installed(name):
+    prefix=name[:-len("plugins/.install-metadata.json")]
+    root=home/prefix if prefix else home
+    cfg=yaml.safe_load((root/"config.yaml").read_text()) or {}
+    return set(cfg.get("_default_plugins_installed") or [])
 for name,digest in snapshot.items():
     acceptance_check="file-preservation:"+name
+    if name in ledgers:
+        # Rows the member had stay byte-for-byte equal; Hermes 1.x may add rows, but only for default
+        # plugins it records as installed (_default_plugins_installed of the same home).
+        now=json.loads((home/name).read_text() or "{}")
+        assert all(now.get(key)==row for key,row in ledgers[name].items()),"install ledger row changed: "+name
+        assert set(now)-set(ledgers[name])<=defaults_installed(name),"install ledger gained a non-default row: "+name
+        continue
     assert hashlib.sha256((home/name).read_bytes()).hexdigest()==digest,"preservation failed: "+name
+member_disabled={"disk-cleanup","hermes-paseo","hermes-mobile-app-connector"}
 for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
-                      (Path((home/"acceptance-profile-path").read_text()),"profile-history","preserved profile history")):
+                      (profile_root,"profile-history","preserved profile history")):
     config=yaml.safe_load((root/"config.yaml").read_text())
     acceptance_check="approval-mode:"+sid
     assert config["approvals"]["mode"]=="manual"
     acceptance_check="search-backend:"+sid
     assert config["web"]["search_backend"]=="ddgs"
+    # Hermes 1.x writes both lists through its plugin admission, sorted (hermes_cli/plugins_admission.py
+    # admit_plugin_set_change), and enables the default plugins its first start installs. What must hold
+    # is the member's choice: the same plugins disabled, none of them enabled, the member's enable kept,
+    # and nothing enabled beyond that except recorded default installs.
     acceptance_check="disabled-plugins:"+sid
-    assert config["plugins"]["disabled"]==["disk-cleanup","hermes-paseo","hermes-mobile-app-connector"]
+    assert set(config["plugins"]["disabled"])==member_disabled and len(config["plugins"]["disabled"])==len(member_disabled)
     acceptance_check="enabled-plugins:"+sid
-    assert config["plugins"]["enabled"]==["security-guidance"]
+    enabled=set(config["plugins"]["enabled"])
+    assert "security-guidance" in enabled and not enabled&member_disabled
+    assert enabled-{"security-guidance"}<=set(config.get("_default_plugins_installed") or [])
     acceptance_check="mobile-installation-ledger:"+sid
     assert "hermes-mobile-app-connector" in config["_default_plugins_installed"]
     acceptance_check="removed-mobile-stays-removed:"+sid

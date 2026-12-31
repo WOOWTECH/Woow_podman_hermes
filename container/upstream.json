@@ -1,17 +1,16 @@
 {
   "repository": "https://github.com/NousResearch/hermes-agent",
-  "tag": "v0.23.6",
-  "project_version": "0.0.0",
-  "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
-  "image": "docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b",
-  "image_version": "v0.23.6-woow6",
+  "tag": "v1.1.2",
+  "project_version": "1.0.6",
+  "commit": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66",
+  "image": "docker.io/nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312",
+  "image_version": "v1.1.2-woow1",
   "platform": "linux/amd64",
   "source_sha256": {
-    "persistence/sqlite/conversation/_store/sessions.py": "aadcabfa76108df3f9917df11e2e6a28e2cbb257a21afd6e76f5b05dbe6f7a8a",
-    "tools/mcp/oauth.py": "4ff5c6cc0df6a13f07c28f3fb0c47ca9cbf0949a088629356bf83292a753f2f8",
-    "tools/mcp/dashboard_oauth.py": "07ba69ebdffb3e88febf8d6960b544066464a4bd0717d678d4a3b9bb37c6d898",
-    "approval/gate.py": "c9d05922c9a7210d3932f84c419701cb589840badfc2e338fcf0fb825498e7d8",
-    "hermes_cli/dashboard_auth/middleware.py": "63af4eab435750d03450f0c9bbf3db82fa57aa3fe5e703f60be2fe5fe43093d6",
-    "hermes_cli/web_git.py": "0f06118abbaf7bc3d4ce574e67ef0312bd8099c41a850aecdc0f21974ee44a8f"
+    "persistence/sqlite/conversation/_store/sessions.py": "5e8f131b13a73bd9d1d46ddabb0f32e85cd377c744ebf0236b53fe4f2b08705c",
+    "tools/mcp/auth/flows.py": "f4c4a996063c5a3fe5306adeee8f8eaad102179479035f3de006288848c78f10",
+    "approval/gate.py": "9c3351027e2758a5f0de28bebf7e1044556694a790230ab25e068ed9df395d68",
+    "hermes_cli/dashboard_auth/middleware.py": "c8b6920ee37091c40ce9020ffb26ff541f226816c3eeac8d3348597bfa458735",
+    "hermes_cli/web_git.py": "7c4aab4366329925fa3e4012cb1c65029d3ae77d9545eed7bbfbe7ffec7b41f8"
   }
 }

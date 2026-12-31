@@ -237,7 +237,7 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
      hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin --ref "$ref" --enable
    ```
 
-   既有 checkout 請先升到映像 `v0.23.6-woow4` 或更新版（目前是 `v0.23.6-woow6`），再依[rc7 分階段更新與回退程序](docs/agent-connect-rc7.md)處理：
+   既有 checkout 請先升到映像 `v0.23.6-woow4` 或更新版（目前是 `v1.1.2-woow1`），再依[rc7 分階段更新與回退程序](docs/agent-connect-rc7.md)處理：
    核對 canonical host／runtime pair，以私有 staging source 先準備新 runtime，確認成功**才停止**舊 daemon，再對同一個
    乾淨 checkout 執行 fast-forward。保留狀態、配對、所選標的、原有 admission／ledger，以及 r5／r4／r3／r2 回復資料。
    保留暫停／停用選擇；禁止 `plugins install --force` 或繞過 admission。rc7 runtime 固定為

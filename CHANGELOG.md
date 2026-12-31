@@ -4,6 +4,45 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [1.1.2-quadlet.1] - draft (local branch, not released)
+
+Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v1.1.2-woow1`.
+
+- **Hermes 1.1.2, phase 1 (base only, old interface kept).** The image is built on
+  `nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b1…` (commit `d8778557`) instead of v0.23.6. The dashboard
+  stays the legacy `hermes dashboard` on 9119; the 1.x Webapp is not switched on. Upstream marks that
+  dashboard deprecated with no removal version, so check `hermes dashboard --help` and `web/` before every
+  later base bump.
+- The hermes-agent 1.0.1 Dashboard backport (`upstream-1.0.1-dashboard.*`) is removed: v1.1.2 contains the
+  fix. `upstream-contract.py` follows the moved modules (`tools.mcp.auth.flows`, `list_interactive_entries`),
+  `scoped-prompt-gc.py` and `container/upstream.json` are re-pinned to the 1.1.2 files, and the build checks
+  the 1.x launcher shim line.
+- `woow-provision` writes the 1.x defaults once, only where `config.yaml` has no value (stamp
+  `.woow-defaults-1x-v1`; `--pre-start` also waits for it): `display.prompt_suggestions: false`,
+  `cron.proactive: false`, `goals.max_turns: 20`, `plugins.auto_apply: false` and `dashboard.sessions: legacy`
+  (1.1.2 reads an unset value as `gateway`). `config/golden-config.yaml` carries the same values;
+  `tests/smoke.sh` A9 warns when sessions is not legacy.
+- `scripts/upgrade.sh`: after an automatic rollback it waits (bounded, `HERMES_ROLLBACK_PROVISION_WAIT_S`,
+  default 1020 s) until `hermes-provision.service` is active or failed before the quick smoke, so a healthy
+  rollback is no longer reported as "unhealthy too". Three new shim tests in `tests/install-flags.sh`.
+- ddgs pin moves to 9.16.1 (the version the 1.1.2 base ships; primp unchanged), click 8.5.1, lxml 6.2.1.
+- Tests: `tests/image-test.sh` B6 accepts upstream 1.x's own `/opt/data/.hermes-uid-remap` marker
+  (written by root as `hermes:root 644` by `docker/stage2-hook.sh`) and checks it separately (regular file,
+  uid 1000, records 1000) instead of failing the "every file is 1000:1000" check. Image CI builds and tests
+  `v1.1.2-woow1`.
+- Image CI upgrade rehearsal (`tests/upgrade-image.py`): the Hermes 1.x first start installs its new default
+  plugins (google, qqbot, weixin), records them in `_default_plugins_installed` and
+  `plugins/.install-metadata.json`, and its plugin admission (`hermes_cli/plugins_admission.py`) rewrites
+  `plugins.enabled`/`plugins.disabled` sorted. The member's disabled plugins stay disabled (only the order
+  changes), so nothing is restored; verify now compares the ledger by rows (member rows unchanged, new rows
+  only for recorded default installs) and the plugin lists by meaning (same disabled set, none of them
+  enabled, the member's enable kept, extra enables only recorded defaults). New
+  `tests/test-upgrade-image-ledger.py` (no image) runs that verify against synthetic homes: the 1.x change
+  passes, a dropped or flipped choice and a rewritten member row fail; the previous verify fails on it.
+- Data: the first 1.x start migrates `config.yaml` (56 to 61) and `state.db` (34 to 35); rolling back to
+  woow6 across that change needs the pre-upgrade backup `scripts/upgrade.sh` takes (`scripts/restore.sh`), not
+  the migrated volume; do not use `--no-backup` for this upgrade.
+
 - Agent Connect **rc7** (plugin `0.1.5-rc.7`, local candidate, not tagged): since 2026-12-31 `npm audit`
   lists four high-severity `ws` DoS advisories for 8.23.0, so the rc6 recipe stopped at its audit gate
   (`AUDIT_FINDINGS`) and rc6 could not be installed on an existing profile. The rc6 recipes are replaced by

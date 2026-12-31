@@ -53,7 +53,7 @@ choice.
 
 ## Update: prepare r6 before stop
 
-First replace the host image with `v0.23.6-woow4` or later (current: `v0.23.6-woow6`) through the normal native
+First replace the host image with `v0.23.6-woow4` or later (current: `v1.1.2-woow1`) through the normal native
 maintenance/backup procedure (`scripts/upgrade.sh`). On an image that still
 bakes the rc4 host (`v0.23.6-woow2`, or any earlier tag) the recipe stops with
 `HOST_PAIR_MISMATCH` before it prepares anything; the old plugin keeps running.

@@ -85,6 +85,63 @@ t_upgrade_refuses_an_unknown_option_and_a_bare_set() {
   [[ ! -e $T/recorded ]] || ! grep -q 'scripts/install.sh' "$T/recorded" || die_t "install.sh ran after a refused option"
 }
 
+# ---- upgrade.sh rollback waits for hermes-provision.service ------------------------------------
+# rollback_repo <provision_delay_s|never|fail>: like repo_copy, but the full smoke fails (the upgrade
+# has to roll back) and the quick smoke checks hermes-provision.service the way tests/smoke.sh A1 does.
+# The failing full smoke leaves the provisioning oneshot inactive, as the PartOf= restart does, and a
+# background job marks it active (or failed) after the delay, as woow-provision finishing would.
+rollback_repo() {
+  repo_copy
+  local u=$SHIM_STATE/units/hermes-provision.service
+  cat >"$T/repo/tests/smoke.sh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "tests/smoke.sh \$*" >>"$T/recorded"
+if [[ \${1:-} != --quick ]]; then
+  mkdir -p "$u"; echo inactive >"$u/active"; echo inactive >"$u/ActiveState"
+  case $1 in
+    never) ;;
+    fail) ( sleep 1; echo failed >"$u/active"; echo failed >"$u/ActiveState" ) >/dev/null 2>&1 & ;;
+    *) ( sleep $1; echo active >"$u/active"; echo active >"$u/ActiveState" ) >/dev/null 2>&1 & ;;
+  esac
+  exit 1
+fi
+systemctl --user is-active --quiet hermes-provision.service || { echo "FAIL A1 hermes-provision.service is not active"; exit 1; }
+echo "PASS A1 hermes-provision.service is active"
+EOF
+  chmod +x "$T/repo/tests/smoke.sh"
+  # one installed unit, so the upgrade has a snapshot to roll back to
+  mkdir -p "$HOME/.config/containers/systemd" "$HOME/.local/state/woow-quadlet/hermes"
+  echo '[Container]' >"$HOME/.config/containers/systemd/hermes-agent.container"
+  printf '%s  %s\n' "$(sha256sum <"$HOME/.config/containers/systemd/hermes-agent.container" | cut -d' ' -f1)" \
+    "$HOME/.config/containers/systemd/hermes-agent.container" >"$HOME/.local/state/woow-quadlet/hermes/manifest"
+}
+
+t_upgrade_rollback_waits_for_provisioning_before_the_quick_smoke() {
+  env_file && rollback_repo 2
+  local out
+  if out=$(SHIM_DEFAULT_HEALTHY=1 "$T/repo/scripts/upgrade.sh" --no-backup --no-llm 2>&1); then die_t "a failed upgrade exited 0"; fi
+  has "$out" 'rolling back'
+  has "$out" 'the previous version is running again'
+  hasnt "$out" 'rollback is unhealthy too'
+  has "$(recorded 'tests/smoke.sh --quick')" '--quick'
+}
+
+t_upgrade_rollback_still_reports_a_provisioning_that_failed() {
+  env_file && rollback_repo fail
+  local out
+  if out=$(SHIM_DEFAULT_HEALTHY=1 "$T/repo/scripts/upgrade.sh" --no-backup --no-llm 2>&1); then die_t "a failed upgrade exited 0"; fi
+  has "$out" 'rollback is unhealthy too'
+  hasnt "$out" 'timed out' "a failed oneshot must end the wait at once"
+}
+
+t_upgrade_rollback_wait_is_bounded() {
+  env_file && rollback_repo never
+  local out
+  if out=$(HERMES_ROLLBACK_PROVISION_WAIT_S=1 SHIM_DEFAULT_HEALTHY=1 "$T/repo/scripts/upgrade.sh" --no-backup --no-llm 2>&1); then die_t "a failed upgrade exited 0"; fi
+  has "$out" 'timed out after 1s waiting for hermes-provision.service after the rollback'
+  has "$out" 'rollback is unhealthy too'
+}
+
 # ---- the provider-key check ----------------------------------------------------------------------
 check_env_with() { # check_env_with <no_llm> [KEY=VALUE...]: hermes_check_env on the example plus these lines
   local no_llm=$1 f=$T/check.env

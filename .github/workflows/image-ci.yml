@@ -66,14 +66,14 @@ jobs:
       # import error).
       - name: Pinned ddgs dependencies in the candidate image
         id: deps
-        run: python3 tests/test-deps-image.py localhost/woow-hermes-agent:v0.23.6-woow6
+        run: python3 tests/test-deps-image.py localhost/woow-hermes-agent:v1.1.2-woow1
 
       # One real search through the same worker. Search engines may refuse runner addresses, so this
       # step only reports; read its log for the result.
       - name: Live ddgs search through Hermes' worker (network, report only)
         continue-on-error: true
         timeout-minutes: 5
-        run: python3 tests/test-deps-image.py localhost/woow-hermes-agent:v0.23.6-woow6 --live
+        run: python3 tests/test-deps-image.py localhost/woow-hermes-agent:v1.1.2-woow1 --live
 
       - name: Canonical rc5 native module forwarding and Dashboard PM bootstrap
         id: launcher
@@ -82,14 +82,14 @@ jobs:
             --tmpfs /tmp:rw,size=256m,mode=1777 -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$PWD/tests:/t:ro" \
             -v "$PWD/tests/fixtures/paseo-launcher/sitecustomize.py:/opt/hermes/sitecustomize.py:ro" \
-            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow6 \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v1.1.2-woow1 \
             /t/test-paseo-launcher.py | tee "$RUNNER_TEMP/podman-launcher.json"
 
       - name: Upstream provenance matches the exact core release
         id: provenance
         run: |
           podman run --rm --network none -v "$PWD:/repo:ro" \
-            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow6 \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v1.1.2-woow1 \
             /repo/container/patches/upstream-version.py
 
       # The fix is in the candidate's own files (pinned patched hashes), and the same check refuses
@@ -99,9 +99,9 @@ jobs:
         id: dashboard_fix
         run: |
           podman run --rm --network none -v "$PWD/container/patches:/p:ro" \
-            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v0.23.6-woow6 \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v1.1.2-woow1 \
             /p/upstream-1.0.1-dashboard.py --check
-          podman run --rm --network none --entrypoint sha256sum localhost/woow-hermes-agent:v0.23.6-woow6 \
+          podman run --rm --network none --entrypoint sha256sum localhost/woow-hermes-agent:v1.1.2-woow1 \
             /opt/hermes/hermes_cli/dashboard_auth/middleware.py /opt/hermes/hermes_cli/web_git.py \
             | tee "$RUNNER_TEMP/podman-dashboard-fix-sha256.txt"
           base=$(python3 -c 'import json; print(json.load(open("container/upstream.json"))["image"])')
@@ -109,7 +109,7 @@ jobs:
             --entrypoint /opt/hermes/.venv/bin/python "$base" /p/upstream-1.0.1-dashboard.py --check; then
             echo 'FAIL: the check accepted the unpatched official base'; exit 1
           fi
-          cid=$(podman create localhost/woow-hermes-agent:v0.23.6-woow6)
+          cid=$(podman create localhost/woow-hermes-agent:v1.1.2-woow1)
           podman cp "$cid:/opt/hermes/hermes_cli" "$RUNNER_TEMP/candidate-hermes_cli"
           podman rm "$cid" >/dev/null
           tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/podman-candidate-hermes_cli.tar.gz" candidate-hermes_cli
@@ -152,7 +152,7 @@ jobs:
           PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc7-runtime.json
         run: |
           python3 tests/paseo-runtime-image.py --old localhost/woow-hermes-agent:v0.23.6-woow2 \
-            --new localhost/woow-hermes-agent:v0.23.6-woow6
+            --new localhost/woow-hermes-agent:v1.1.2-woow1
 
       - name: Existing data, native re-login and restored old session survive upgrade and rollback
         id: upgrade
@@ -160,7 +160,7 @@ jobs:
           UPGRADE_RECEIPT_PATH: ${{ runner.temp }}/podman-upgrade-receipt.json
         run: |
           python3 tests/upgrade-image.py --old localhost/woow-hermes-agent:v0.23.6-woow2 \
-            --new localhost/woow-hermes-agent:v0.23.6-woow6 --session-policy preserve
+            --new localhost/woow-hermes-agent:v1.1.2-woow1 --session-policy preserve
 
       - name: Candidate boot, provisioning, auth and host adapter contracts
         id: fresh

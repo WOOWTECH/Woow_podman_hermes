@@ -1,8 +1,8 @@
 # Woow Hermes Agent image - replaces deploy.sh's in-container mutations with build steps.
 #
 #   podman build --format=docker --target slim \
-#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow6 \
-#     -t localhost/woow-hermes-agent:v0.23.6-woow6 -f container/Containerfile container/
+#     --build-arg WOOW_IMAGE_VERSION=v1.1.2-woow1 \
+#     -t localhost/woow-hermes-agent:v1.1.2-woow1 -f container/Containerfile container/
 #
 # Targets
 #   slim (default)  upstream image + exactly what deploy.sh did to the running container. Parity with
@@ -18,7 +18,7 @@
 # minus what only exists there (nginx/ingress, the Supervisor token boundary). The patches and the
 # Paseo host adapter it shares with that add-on are listed with their source hashes in
 # patches/PROVENANCE and vendor/paseo/PROVENANCE.json.
-ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312
 
 FROM ${HERMES_BASE} AS slim
 USER root
@@ -80,7 +80,7 @@ RUN python3 -c 'import pm; pm.ensure("pnpm"); problems = pm.activate(); assert n
 # reviewed source hash does not match, so a base bump that moves the code fails the build.
 #   upstream-contract.py  exercises the native login/OAuth state+issuer and approval contracts
 #   scoped-prompt-gc.py   deleting a session reclaims only the prompts that session referenced
-#   upstream-1.0.1-dashboard.py  the upstream hermes-agent 1.0.1 security fix (Dashboard), backported
+#   (upstream-1.0.1-dashboard.py was removed in v1.1.2-quadlet.1: Hermes v1.1.2 contains that fix)
 COPY patches/ /tmp/woow-patches/
 COPY upstream.json /opt/woow/upstream.json
 COPY patches/upstream-version.py /opt/woow/verify-upstream.py
@@ -88,8 +88,6 @@ RUN python3 /opt/woow/verify-upstream.py \
  && python3 /tmp/woow-patches/upstream-contract.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py --check \
- && python3 /tmp/woow-patches/upstream-1.0.1-dashboard.py \
- && python3 /tmp/woow-patches/upstream-1.0.1-dashboard.py --check \
  && rm -rf /opt/hermes/__pycache__ \
  && find /opt/hermes/hermes_cli /opt/hermes/tools /opt/hermes/persistence /opt/hermes/approval -type d -name __pycache__ -prune -exec rm -rf {} + \
  && rm -rf /tmp/woow-patches
@@ -178,7 +176,7 @@ RUN command -v tmux officecli \
  && grep -q 'Bundled interpreter missing' /opt/hermes/libexec/hermes \
  && cmp /opt/hermes/bin/hermes /opt/hermes/docker/hermes-exec-shim.sh \
  && grep -qx 'REAL=/opt/hermes/.venv/bin/hermes' /opt/hermes/bin/hermes \
- && grep -qF 'exec "$S6_SUID" hermes "$REAL" "$@"' /opt/hermes/bin/hermes \
+ && grep -qF 'exec "$S6_SUID" hermes /usr/bin/env PATH="$hermes_path" "$REAL" "$@"' /opt/hermes/bin/hermes \
  && test "$(PATH=/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/bin:/bin command -v hermes)" = /opt/hermes/bin/hermes \
  && /bin/sh -n /opt/hermes/.venv/bin/hermes \
  && mkdir -m 1777 -p /tmp/woow-proof \

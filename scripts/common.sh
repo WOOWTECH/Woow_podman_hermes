@@ -31,9 +31,9 @@ LEGACY_COMMIT_ALWAYS='hermes-agent'
 LEGACY_COMMIT_RW_BYTES=1048576
 # the agent image: one tag per base + patch set, so an upgrade keeps the previous image for rollback.
 # tests/dryrun.local.sh checks both against quadlet/hermes-agent.container and container/Containerfile.
-HERMES_UPSTREAM_REF=a6d60eda2aa6d0bf59189a79647ca8e35600a141
-HERMES_IMAGE_TAG=v0.23.6-woow6
-HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+HERMES_UPSTREAM_REF=d8778557d325ba4ad5c7da02ec9717c7e7b72e66
+HERMES_IMAGE_TAG=v1.1.2-woow1
+HERMES_BASE=docker.io/nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312
 HERMES_IMAGE=localhost/woow-hermes-agent:$HERMES_IMAGE_TAG
 # ------------------------------------------------------------------------------------------------
 export QL_APP=$APP

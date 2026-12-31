@@ -14,8 +14,9 @@ from pathlib import Path
 
 SPECS = {
     "persistence/sqlite/conversation/_store/sessions.py": (
-        "aadcabfa76108df3f9917df11e2e6a28e2cbb257a21afd6e76f5b05dbe6f7a8a",
-        "e1452fe7c324771fdd56ee6d2988b7e991886804a9641e938c0b7910937edecf",
+        # Hermes v1.1.2 (d8778557); v0.23.6 was aadcabfa.. -> e1452fe7..
+        "5e8f131b13a73bd9d1d46ddabb0f32e85cd377c744ebf0236b53fe4f2b08705c",
+        "317e572f58eb86d049f4b36e93349543ad8197c43d63316e7e00b50ead130c1f",
     ),
     "hermes_state.py": (
         "696fd2d37d66a599228f5b1be5d5b76423b744149c83a2fbd59bf3f45a5f3891",
