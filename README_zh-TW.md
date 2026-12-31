@@ -228,20 +228,20 @@ Origin 檢查。所以 `http://127.0.0.1:19119`（或 `ssh -L`）與 `https://he
 
 1. **從公開網址**（或 `HERMES_PASEO_EXTRA_ORIGIN`）開啟 dashboard 並登入。
 2. **Plugins** → *Git URL or owner/repo* 填 `WOOWTECH/hermes-paseo-plugin`；核對來源與權限提示後才安裝並啟用。
-   要可重現地**新安裝**，請在本 repo 的 checkout 裡，以 Hermes 服務使用者和已發布 `0.1.5-rc.6` 的完整 commit SHA
-   （不能用 tag；本 repo 只在 `docs/agent-connect-rc6-update.sh` 釘一次）執行：
+   要可重現地**新安裝**，請在本 repo 的 checkout 裡，以 Hermes 服務使用者和已審核 `0.1.5-rc.7` 的完整 commit SHA
+   （不能用 tag；本 repo 只在 `docs/agent-connect-rc7-update.sh` 釘一次；rc.7 尚未發布，見程序文件）執行：
 
    ```bash
-   ref=$(sed -n 's/^target=//p' docs/agent-connect-rc6-update.sh)
+   ref=$(sed -n 's/^target=//p' docs/agent-connect-rc7-update.sh)
    podman exec --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data --workdir /opt/data \
      hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin --ref "$ref" --enable
    ```
 
-   既有 checkout 請先升到映像 `v0.23.6-woow4` 或更新版（目前是 `v0.23.6-woow6`），再依[rc6 分階段更新與回退程序](docs/agent-connect-rc6.md)處理：
+   既有 checkout 請先升到映像 `v0.23.6-woow4` 或更新版（目前是 `v0.23.6-woow6`），再依[rc7 分階段更新與回退程序](docs/agent-connect-rc7.md)處理：
    核對 canonical host／runtime pair，以私有 staging source 先準備新 runtime，確認成功**才停止**舊 daemon，再對同一個
-   乾淨 checkout 執行 fast-forward。保留狀態、配對、所選標的、原有 admission／ledger，以及 r4／r3／r2 回復資料。
-   保留暫停／停用選擇；禁止 `plugins install --force` 或繞過 admission。rc6 runtime 固定為
-   `0.11.2-r5-fbfb05455059`，Paseo CLI／server 仍為 `0.11.2`；`0.17.4` 仍與 Hermes 不相容。
+   乾淨 checkout 執行 fast-forward。保留狀態、配對、所選標的、原有 admission／ledger，以及 r5／r4／r3／r2 回復資料。
+   保留暫停／停用選擇；禁止 `plugins install --force` 或繞過 admission。rc7 runtime 固定為
+   `0.11.2-r6-5f7513d7a894`，Paseo CLI／server 仍為 `0.11.2`；`0.17.4` 仍與 Hermes 不相容。
 
 3. 點 **Agent Connect**。首次啟動會下載 Paseo runtime，請等頁面顯示已啟動。更新既有插件後請按 **重載 Dashboard**，載入已核對的新來源。
 4. 產生配對連結，點 **開啟 Agent Connect**，在 Paseo 官方介面按 **Connect**。配對連結具有存取能力，請勿公開。新裝置請先新增

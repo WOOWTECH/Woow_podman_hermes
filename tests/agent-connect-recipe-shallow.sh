@@ -96,7 +96,7 @@ check "fixture: depth-1 install is shallow" '[ "$(git -C "$p" rev-parse --is-sha
 check "fixture: plain fetch leaves the ancestor check false (the r52 failure)" \
     '! git -C "$p" merge-base --is-ancestor "$installed" "$target" 2>/dev/null'
 
-for rcn in 6 5; do
+for rcn in 7 5; do
     name=agent-connect-rc$rcn-update.sh
     update=$(recipe_copy "$name" "$target")
 
@@ -136,39 +136,39 @@ for rcn in 6 5; do
         '[ "$rc" -ne 0 ] && grep -q UNSHALLOW_FAILED <<<"$out" && [ "$(stages "$h" "$rcn")" = 0 ] && [ "$(git -C "$p" rev-parse HEAD)" = "$installed" ]'
 done
 
-# --- rollback: a checkout at the rc6 commit whose recorded previous commit has no local history.
+# --- rollback: a checkout at the rc7 commit whose recorded previous commit has no local history.
 if command -v node >/dev/null; then
-    rollback=$work/agent-connect-rc6-rollback.sh
-    cp "$recipes/agent-connect-rc6-rollback.sh" "$rollback"
+    rollback=$work/agent-connect-rc7-rollback.sh
+    cp "$recipes/agent-connect-rc7-rollback.sh" "$rollback"
     mkstage() { # mkstage <home> <previous>: the update's staging directory, checkpoint complete
-        local s=$1/.agent-connect-rc6-prepare.fixture
+        local s=$1/.agent-connect-rc7-prepare.fixture
         mkdir -p "$s"; printf '%s\n' "$target" >"$s/target-commit"; printf '%s\n' "$2" >"$s/previous-commit"
         printf 'complete\n' >"$s/checkpoint"; printf '%s\n' "$s"
     }
-    # 5. shallow at rc6 with the previous commit fetched separately (two unconnected boundaries).
+    # 5. shallow at rc7 with the previous commit fetched separately (two unconnected boundaries).
     h=$work/r-shallow; shallow_install "$h" "$target"; p=$h/plugins/hermes-paseo
     git -C "$p" fetch -q --depth 1 origin "$installed"
     check "fixture: rollback checkout cannot see the previous commit as an ancestor" \
         '! git -C "$p" merge-base --is-ancestor "$installed" "$target" 2>/dev/null'
     s=$(mkstage "$h" "$installed")
-    run "$h" "$rollback" AGENT_CONNECT_RC6_STAGE="$s"
-    check "rc6 rollback, shallow: no silent exit (past the ancestor check, stops at the retained-runtime check)" \
+    run "$h" "$rollback" AGENT_CONNECT_RC7_STAGE="$s"
+    check "rc7 rollback, shallow: no silent exit (past the ancestor check, stops at the retained-runtime check)" \
         '[ "$rc" -ne 0 ] && grep -q -E "RETAINED_RUNTIME_MISSING|PREVIOUS_RUNTIME_UNKNOWN" <<<"$out" && grep -q "shallow: fetching its full history" <<<"$out"'
-    check "rc6 rollback, shallow: HEAD still rc6, tracked tree clean" \
+    check "rc7 rollback, shallow: HEAD still rc7, tracked tree clean" \
         '[ "$(git -C "$p" rev-parse HEAD)" = "$target" ] && [ -z "$(git -C "$p" status --porcelain --untracked-files=no)" ] && [ ! -e "$s/rollback-checkpoint" ]'
     # 6. recorded previous commit not an ancestor (full clone): named refusal.
     h=$work/r-diverged; mkdir -p "$h/plugins"; git clone -q "$url" "$h/plugins/hermes-paseo"
     git -C "$h/plugins/hermes-paseo" checkout -q --detach "$target"
     s=$(mkstage "$h" "$diverged")
-    run "$h" "$rollback" AGENT_CONNECT_RC6_STAGE="$s"
-    check "rc6 rollback, not an ancestor: NOT_AN_ANCESTOR, nothing changed" \
+    run "$h" "$rollback" AGENT_CONNECT_RC7_STAGE="$s"
+    check "rc7 rollback, not an ancestor: NOT_AN_ANCESTOR, nothing changed" \
         '[ "$rc" -ne 0 ] && grep -q "NOT_AN_ANCESTOR: recorded previous commit $diverged" <<<"$out" && [ ! -e "$s/rollback-checkpoint" ] && [ "$(git -C "$h/plugins/hermes-paseo" rev-parse HEAD)" = "$target" ]'
     # 7. an update that stopped before `complete` (e.g. at the audit gate): named refusal.
     h=$work/r-incomplete; mkdir -p "$h/plugins"; git clone -q "$url" "$h/plugins/hermes-paseo"
     git -C "$h/plugins/hermes-paseo" checkout -q --detach "$installed"
     s=$(mkstage "$h" "$installed"); printf 'audit\n' >"$s/checkpoint"
-    run "$h" "$rollback" AGENT_CONNECT_RC6_STAGE="$s"
-    check "rc6 rollback, update stopped at audit: STAGE_NOT_COMPLETE, nothing changed" \
+    run "$h" "$rollback" AGENT_CONNECT_RC7_STAGE="$s"
+    check "rc7 rollback, update stopped at audit: STAGE_NOT_COMPLETE, nothing changed" \
         '[ "$rc" -ne 0 ] && grep -q "STAGE_NOT_COMPLETE: .* stopped at .audit." <<<"$out" && [ ! -e "$s/rollback-checkpoint" ] && [ "$(git -C "$h/plugins/hermes-paseo" rev-parse HEAD)" = "$installed" ]'
 else
     echo "skip rollback cases: node is not installed"

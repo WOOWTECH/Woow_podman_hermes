@@ -4,9 +4,9 @@ The current follow-up proposes package `v0.23.6-quadlet.5` and local image
 `localhost/woow-hermes-agent:v0.23.6-woow6`: `v0.23.6-quadlet.4` / `v0.23.6-woow5` plus the
 upstream hermes-agent 1.0.1 security fix (Dashboard), backported (see the CHANGELOG).
 `v0.23.6-quadlet.4` / `v0.23.6-woow5` is `v0.23.6-quadlet.3` / `v0.23.6-woow4`
-(the same core with the canonical Agent Connect rc5 host bytes, also the rc6 host
-bytes, and the staged rc6 plugin update and rollback in
-[Agent Connect rc6](agent-connect-rc6.md)) plus the defaults of an existing volume
+(the same core with the canonical Agent Connect rc5 host bytes, also the rc6/rc7 host
+bytes, and the staged plugin update and rollback, now rc7, in
+[Agent Connect rc7](agent-connect-rc7.md)) plus the defaults of an existing volume
 written before the Dashboard starts, and the settings-page change (provider keys
 can be cleared, settings engine 2.0.7; merged as #25 after `v0.23.6-quadlet.3`
 was published, so it ships in this version; see the CHANGELOG).

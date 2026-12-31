@@ -4,6 +4,17 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+- Agent Connect **rc7** (plugin `0.1.5-rc.7`, local candidate, not tagged): since 2026-12-31 `npm audit`
+  lists four high-severity `ws` DoS advisories for 8.23.0, so the rc6 recipe stopped at its audit gate
+  (`AUDIT_FINDINGS`) and rc6 could not be installed on an existing profile. The rc6 recipes are replaced by
+  `docs/agent-connect-rc7-update.sh` and `docs/agent-connect-rc7-rollback.sh` (runtime
+  `0.11.2-r6-5f7513d7a894`, ws 8.23.4; same steps, shallow fix and named refusals; works from rc.4/rc.5/rc.6;
+  r5/r4/r3/r2 retained), the guide is `docs/agent-connect-rc7.md`, and the pin check is
+  `tests/test-rc7-pin.py` (pending state: the reviewed candidate, `TODO(rc.7-tag)` and the PENDING notice;
+  new `--plugin-source <clone>` reads the pinned files from a local plugin clone). Image CI
+  (`tests/paseo-runtime-image.py`, `tests/image-test.sh` F6) and the shallow recipe test follow the rc7
+  recipe. Host files are unchanged. The candidate commit must be on GitHub (plugin PR) before image CI can
+  fetch it.
 - Agent Connect recipes (`docs/agent-connect-rc6-update.sh`, `docs/agent-connect-rc5-update.sh`,
   `docs/agent-connect-rc6-rollback.sh`): `hermes plugins install` leaves a shallow (depth-1) plugin
   checkout. When the clone's branch tip already was the target commit, the fetch added no history and the
