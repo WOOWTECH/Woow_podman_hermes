@@ -4,6 +4,21 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+- Agent Connect recipes (`docs/agent-connect-rc6-update.sh`, `docs/agent-connect-rc5-update.sh`,
+  `docs/agent-connect-rc6-rollback.sh`): `hermes plugins install` leaves a shallow (depth-1) plugin
+  checkout. When the clone's branch tip already was the target commit, the fetch added no history and the
+  fast-forward check failed, so the update stopped with exit 1 and **no message** (r52 rehearsal,
+  woow6 + rc.4). The recipes now fetch the full history first when the checkout is shallow (only `.git`
+  changes; HEAD and tracked files stay), and every git refusal names its reason before anything is
+  staged or stopped: `UNSHALLOW_FAILED`, `FETCH_FAILED`, `NOT_A_FAST_FORWARD` (update) and
+  `UNSHALLOW_FAILED`, `NOT_AN_ANCESTOR` (rollback). The two later gates that also exited without a word
+  now name themselves too: `PREPARE_FAILED` and `AUDIT_FINDINGS` (update; the old daemon keeps running; `npm audit`
+  itself exits non-zero on findings, which used to end the recipe on that line) and
+  `STAGE_NOT_COMPLETE` (rollback of an update that never finished). The rc6 pin and runtime hashes are unchanged.
+- Tests: `tests/agent-connect-recipe-shallow.sh` runs the real recipes against a local file:// plugin
+  origin with exactly that shallow checkout (plus full-clone, diverged and unreachable-origin cases) and
+  is a `repo-checks` step.
+
 ## [0.23.6-quadlet.5] - 2026-12-29
 
 Follows `v0.23.6-quadlet.4` / `v0.23.6-woow5` (published 2026-12-28); proposes package

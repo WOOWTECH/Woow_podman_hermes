@@ -52,7 +52,10 @@ bakes the rc4 host (`v0.23.6-woow2`, or any earlier tag) the recipe stops with
 checked steps as the rc5 recipe, with the r5 pair and revision:
 
 1. Service UID, existing profile, clean tracked checkout; fetch the exact rc6
-   commit and require fast-forward from the current commit.
+   commit and require fast-forward from the current commit. A shallow checkout
+   (what `hermes plugins install` leaves) is first deepened to its full history;
+   only `.git` changes. Refusals are named and happen before anything is staged:
+   `UNSHALLOW_FAILED`, `FETCH_FAILED`, `NOT_A_FAST_FORWARD`.
 2. Export rc6 to a private staging directory; record the previous commit, the
    rc6 commit and the previous source archive; check both r5 manifest hashes;
    compare all four host files with the baked host (`HOST_PAIR_MISMATCH`
@@ -90,7 +93,9 @@ podman exec --interactive --user hermes --env HOME=/opt/data --env HERMES_HOME=/
 ```
 
 1. Requires the update's `complete` checkpoint, a clean checkout at the rc6
-   commit recorded in that directory, and the previous commit as an ancestor.
+   commit recorded in that directory, and the previous commit as an ancestor
+   (a shallow checkout is deepened first; otherwise `UNSHALLOW_FAILED` or
+   `NOT_AN_ANCESTOR`, with nothing stopped or changed).
 2. Finds the previous commit's own runtime (from its manifests) and requires
    the rc6 plugin's own `priorRuntimeDirectory()` to accept it: a prior lock
    rc6 knows, matching receipt, the managed package name and Paseo CLI/server

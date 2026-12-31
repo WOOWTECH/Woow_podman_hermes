@@ -58,6 +58,11 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 tests/test-rc6-pin.py
 
+      # hermes plugins install leaves a depth-1 checkout; the update/rollback recipes must deepen it
+      # or stop with a named reason, never exit 1 silently (r52 rehearsal 2026-12-31).
+      - name: Agent Connect recipes on a shallow plugin checkout (local file:// origin, no image)
+        run: tests/agent-connect-recipe-shallow.sh
+
       # image-ci's upgrade rehearsal seeds a profile whose default plugins Hermes installs in a
       # detached child; the seed must wait for it instead of hashing its .install-* staging tree.
       - name: Upgrade rehearsal seed waits for the detached default-plugin installer (doubles, no image)

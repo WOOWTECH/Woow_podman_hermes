@@ -24,7 +24,9 @@ case "$stage" in
 esac
 test -d "$stage" && test ! -L "$stage"
 test "$(stat -c %u "$stage")" = "$(id -u)"
-test "$(cat "$stage/checkpoint")" = complete
+test "$(cat "$stage/checkpoint")" = complete || {
+    echo "STAGE_NOT_COMPLETE: the rc6 update in $stage stopped at '$(cat "$stage/checkpoint")', so rc6 was never installed from it; nothing to roll back" >&2; exit 1;
+}
 current=$(cat "$stage/target-commit")
 previous=$(cat "$stage/previous-commit")
 printf '%s\n' "$current" | grep -Eqx '[0-9a-f]{40}'
@@ -33,7 +35,20 @@ test "$previous" != "$current"
 cd "$plugin"
 test -z "$(git status --porcelain --untracked-files=no)"
 test "$(git rev-parse HEAD)" = "$current"
-git merge-base --is-ancestor "$previous" "$current"
+# A shallow checkout can miss the history between the two commits; fetch it (only .git changes) and
+# check again. Any failure stops here with a reason, before anything is stopped or changed.
+if ! git merge-base --is-ancestor "$previous" "$current" 2>/dev/null; then
+    if test "$(git rev-parse --is-shallow-repository)" = true; then
+        echo 'Plugin checkout is shallow: fetching its full history first (only .git changes).'
+        GIT_TERMINAL_PROMPT=0 git fetch --unshallow origin "$current" || {
+            echo 'UNSHALLOW_FAILED: could not fetch the full plugin history from origin; nothing was changed, keep rc6' >&2; exit 1;
+        }
+    fi
+    git merge-base --is-ancestor "$previous" "$current" || {
+        echo "NOT_AN_ANCESTOR: recorded previous commit $previous is not an ancestor of $current; nothing was changed, keep rc6" >&2
+        exit 1
+    }
+fi
 # The previous commit's own manifests name the runtime it starts: version + first 12 of the lock hash.
 prev_version=$(git show "$previous:runtime/package.json" | node -e 'let b="";process.stdin.on("data",d=>b+=d).on("end",()=>process.stdout.write(JSON.parse(b).version))')
 prev_lock=$(git show "$previous:runtime/package-lock.json" | sha256sum | cut -c1-64)
