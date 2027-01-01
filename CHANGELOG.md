@@ -4,6 +4,32 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+- Agent Connect **rc7** (plugin `0.1.5-rc.7`, local candidate, not tagged): since 2026-12-31 `npm audit`
+  lists four high-severity `ws` DoS advisories for 8.23.0, so the rc6 recipe stopped at its audit gate
+  (`AUDIT_FINDINGS`) and rc6 could not be installed on an existing profile. The rc6 recipes are replaced by
+  `docs/agent-connect-rc7-update.sh` and `docs/agent-connect-rc7-rollback.sh` (runtime
+  `0.11.2-r6-5f7513d7a894`, ws 8.23.4; same steps, shallow fix and named refusals; works from rc.4/rc.5/rc.6;
+  r5/r4/r3/r2 retained), the guide is `docs/agent-connect-rc7.md`, and the pin check is
+  `tests/test-rc7-pin.py` (pending state: the reviewed candidate, `TODO(rc.7-tag)` and the PENDING notice;
+  new `--plugin-source <clone>` reads the pinned files from a local plugin clone). Image CI
+  (`tests/paseo-runtime-image.py`, `tests/image-test.sh` F6) and the shallow recipe test follow the rc7
+  recipe. Host files are unchanged. The candidate commit must be on GitHub (plugin PR) before image CI can
+  fetch it.
+- Agent Connect recipes (`docs/agent-connect-rc6-update.sh`, `docs/agent-connect-rc5-update.sh`,
+  `docs/agent-connect-rc6-rollback.sh`): `hermes plugins install` leaves a shallow (depth-1) plugin
+  checkout. When the clone's branch tip already was the target commit, the fetch added no history and the
+  fast-forward check failed, so the update stopped with exit 1 and **no message** (r52 rehearsal,
+  woow6 + rc.4). The recipes now fetch the full history first when the checkout is shallow (only `.git`
+  changes; HEAD and tracked files stay), and every git refusal names its reason before anything is
+  staged or stopped: `UNSHALLOW_FAILED`, `FETCH_FAILED`, `NOT_A_FAST_FORWARD` (update) and
+  `UNSHALLOW_FAILED`, `NOT_AN_ANCESTOR` (rollback). The two later gates that also exited without a word
+  now name themselves too: `PREPARE_FAILED` and `AUDIT_FINDINGS` (update; the old daemon keeps running; `npm audit`
+  itself exits non-zero on findings, which used to end the recipe on that line) and
+  `STAGE_NOT_COMPLETE` (rollback of an update that never finished). The rc6 pin and runtime hashes are unchanged.
+- Tests: `tests/agent-connect-recipe-shallow.sh` runs the real recipes against a local file:// plugin
+  origin with exactly that shallow checkout (plus full-clone, diverged and unreachable-origin cases) and
+  is a `repo-checks` step.
+
 ## [0.23.6-quadlet.5] - 2026-12-29
 
 Follows `v0.23.6-quadlet.4` / `v0.23.6-woow5` (published 2026-12-28); proposes package

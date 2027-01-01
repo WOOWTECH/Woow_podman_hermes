@@ -126,8 +126,8 @@ podman volume rm -f "$PFX-data-race" >/dev/null 2>&1
 # enable committed meanwhile. Run by the service after the start on fresh data, they erased a plugin
 # a member had just installed with "enable" (200 enabled:true, then PLUGIN_DISABLED, plugin API 404).
 # The drill: a fresh volume, hermes-provision.service's exec started with the container, and the
-# member's Dashboard install (the reviewed rc6 commit, enable:true) the moment /login answers.
-F6_REF=$(sed -n 's/^target=//p' "$REPO/docs/agent-connect-rc6-update.sh")
+# member's Dashboard install (the reviewed rc7 commit, enable:true) the moment /login answers.
+F6_REF=$(sed -n 's/^target=//p' "$REPO/docs/agent-connect-rc7-update.sh")
 f6_install='import json,os,sys,time,urllib.error,urllib.request as u
 def call(path,body=None,cookie=None,timeout=60):
     h={"Content-Type":"application/json"}

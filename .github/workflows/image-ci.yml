@@ -146,10 +146,10 @@ jobs:
             echo 'FAIL: negative control had runtime errors'; exit 1
           fi
 
-      - name: rc6 recipe (runtime r5) - rc4-host refusal, prepare before stop, audit, canonical fixtures, rollback and re-update
+      - name: rc7 recipe (runtime r6) - rc4-host refusal, prepare before stop, audit, canonical fixtures, rollback and re-update
         id: runtime
         env:
-          PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc6-runtime.json
+          PASEO_RUNTIME_RECEIPT_PATH: ${{ runner.temp }}/podman-rc7-runtime.json
         run: |
           python3 tests/paseo-runtime-image.py --old localhost/woow-hermes-agent:v0.23.6-woow2 \
             --new localhost/woow-hermes-agent:v0.23.6-woow6
@@ -204,6 +204,6 @@ jobs:
             ${{ runner.temp }}/podman-upgrade-receipt.json
             ${{ runner.temp }}/podman-launcher.json
             ${{ runner.temp }}/podman-launcher-negative.json
-            ${{ runner.temp }}/podman-rc6-runtime.json
+            ${{ runner.temp }}/podman-rc7-runtime.json
             ${{ runner.temp }}/podman-dashboard-fix-sha256.txt
             ${{ runner.temp }}/podman-candidate-hermes_cli.tar.gz

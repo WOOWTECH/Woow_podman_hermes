@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""CI-only normal preparation, rollback and re-update through the documented rc6 recipes.
+"""CI-only normal preparation, rollback and re-update through the documented rc7 recipes.
 
-The candidate phase runs docs/agent-connect-rc6-update.sh (runtime r5); the rc5 recipe stops at its own
+The candidate phase runs docs/agent-connect-rc7-update.sh (runtime r6); the rc5 recipe stops at its own
 audit gate because the r4 lock (hono 4.13.16) has an indexed advisory. The rollback phase runs
-docs/agent-connect-rc6-rollback.sh: it must refuse while the previous runtime is missing or fails the
-plugin's own CLI/server version check, then restore the previous commit and keep r5; the update recipe
-must then bring the same checkout back to rc6. TARGET is read from the update recipe (its single pin);
-tests/test-rc6-pin.py checks that pin against the published tag.
+docs/agent-connect-rc7-rollback.sh: it must refuse while the previous runtime is missing or fails the
+plugin's own CLI/server version check, then restore the previous commit and keep r6; the update recipe
+must then bring the same checkout back to rc7. TARGET is read from the update recipe (its single pin);
+tests/test-rc7-pin.py checks that pin against the published tag.
 """
 import argparse
 import hashlib
@@ -20,15 +20,15 @@ import sys
 import uuid
 
 RC3 = "7b9c88d032672f688c88df222e384ce3bc1af2f2"
-RECIPE_SOURCE = Path(__file__).resolve().parents[1] / "docs/agent-connect-rc6-update.sh"
+RECIPE_SOURCE = Path(__file__).resolve().parents[1] / "docs/agent-connect-rc7-update.sh"
 TARGET = re.search(r"^target=([0-9a-f]{40})$", RECIPE_SOURCE.read_text(), re.M).group(1)
-REVISION = "0.11.2-r5-fbfb05455059"
-LOCK = "fbfb054550590e629cb13dbf80aa98002d6bb674bf612687b0da9e2df5a4d8d7"
-RECIPE = "/repo/docs/agent-connect-rc6-update.sh"
-ROLLBACK = "/repo/docs/agent-connect-rc6-rollback.sh"
+REVISION = "0.11.2-r6-5f7513d7a894"
+LOCK = "5f7513d7a894d2acdebbd6086df3ec9087f6ca69588c908af3914002a710ecad"
+RECIPE = "/repo/docs/agent-connect-rc7-update.sh"
+ROLLBACK = "/repo/docs/agent-connect-rc7-rollback.sh"
 R3_LOCK = "523d451cc096c7ded2e8a92c3107021d48fc6768cdfc543e94b68a134649f240"
 R3_REVISION = "0.11.2-r3-" + R3_LOCK[:12]
-STAGES = ".agent-connect-rc6-prepare.*"
+STAGES = ".agent-connect-rc7-prepare.*"
 CURRENT_CHECK = "initialization"
 PROBE_FAILURE = None
 
@@ -58,7 +58,7 @@ def inside(phase):
     home = Path("/opt/data")
     plugin = home / "plugins/hermes-paseo"
     state = home / "plugin-data/hermes-paseo"
-    snapshot_file = home / "rc6-update-snapshot.json"
+    snapshot_file = home / "rc7-update-snapshot.json"
     if phase == "legacy":
         plugin.parent.mkdir(parents=True, exist_ok=True)
         run("public plugin clone", "git", "clone", "--filter=blob:none", "--no-checkout",
@@ -120,7 +120,7 @@ def inside(phase):
 
 def retained_release(root, cli_version):
     """CI-owned stand-in for the r3 release an rc3 profile retains (never started here): exactly the
-    files the rc6 plugin's priorRuntimeDirectory() reads."""
+    files the rc7 plugin's priorRuntimeDirectory() reads."""
     (root / "node_modules/@getpaseo/cli").mkdir(parents=True, exist_ok=True)
     (root / "node_modules/@getpaseo/server").mkdir(parents=True, exist_ok=True)
     (root / ".hermes-paseo-runtime.json").write_text(json.dumps({"revision": R3_REVISION, "lockSha256": R3_LOCK}))
@@ -132,7 +132,7 @@ def retained_release(root, cli_version):
 def refused(label, stage, plugin, expected):
     global CURRENT_CHECK
     CURRENT_CHECK = label
-    env = dict(os.environ, AGENT_CONNECT_RC6_STAGE=str(stage))
+    env = dict(os.environ, AGENT_CONNECT_RC7_STAGE=str(stage))
     result = subprocess.run(["sh", ROLLBACK], capture_output=True, text=True, timeout=180, env=env)
     assert result.returncode != 0 and expected in result.stderr, label + " must refuse with " + expected
     assert run(label + ": source unchanged", "git", "-C", str(plugin), "rev-parse", "HEAD") == TARGET
@@ -157,8 +157,8 @@ def rollback(home, plugin, state, snapshot):
     retained_release(retained, "0.11.3")
     refused("rollback with a previous runtime whose Paseo CLI is not 0.11.2", stage, plugin, "RETAINED_RUNTIME_MISSING")
     retained_release(retained, "0.11.2")
-    env = dict(os.environ, AGENT_CONNECT_RC6_STAGE=str(stage))
-    run("documented rc6 rollback recipe", "sh", ROLLBACK, timeout=180, env=env)
+    env = dict(os.environ, AGENT_CONNECT_RC7_STAGE=str(stage))
+    run("documented rc7 rollback recipe", "sh", ROLLBACK, timeout=180, env=env)
     assert (stage / "rollback-checkpoint").read_text().strip() == "rollback-complete"
     assert (stage / "rollback-retained-revision").read_text().strip() == R3_REVISION
     assert json.loads((stage / "rollback-before.json").read_text())["daemon"]["running"] is False
@@ -168,11 +168,11 @@ def rollback(home, plugin, state, snapshot):
     assert plugin.stat().st_ino == snapshot["inode"]
     assert all(digest(Path(p)) == value for p, value in snapshot["files"].items())
     prepared = state / "runtime/releases" / REVISION
-    assert json.loads((prepared / ".hermes-paseo-runtime.json").read_text())["revision"] == REVISION, "r5 stays on disk"
+    assert json.loads((prepared / ".hermes-paseo-runtime.json").read_text())["revision"] == REVISION, "r6 stays on disk"
     assert json.loads((state / "state.json").read_text())["desiredEnabled"] is False
-    # The same checkout goes forward again with the normal recipe (r5 is re-verified, not rebuilt).
-    run("rc6 update again after rollback", "sh", RECIPE, timeout=720)
-    assert run("rc6 source restored", "git", "-C", str(plugin), "rev-parse", "HEAD") == TARGET
+    # The same checkout goes forward again with the normal recipe (r6 is re-verified, not rebuilt).
+    run("rc7 update again after rollback", "sh", RECIPE, timeout=720)
+    assert run("rc7 source restored", "git", "-C", str(plugin), "rev-parse", "HEAD") == TARGET
     stages = completed()
     assert len(stages) == 2 and stages[0] == stage, "the second update completes in a new stage"
     assert json.loads((stages[-1] / "audit.json").read_text())["metadata"]["vulnerabilities"]["total"] == 0
@@ -181,7 +181,7 @@ def rollback(home, plugin, state, snapshot):
     shutil.rmtree(retained)
     return {"rollback_refused_without_retained_runtime": True, "rollback_refused_wrong_cli_version": True,
             "rollback_complete": True, "rolled_back_to": RC3, "retained_revision_checked": R3_REVISION,
-            "r5_kept": True, "reupdated_to": TARGET, "reupdate_audit_findings": 0,
+            "r6_kept": True, "reupdated_to": TARGET, "reupdate_audit_findings": 0,
             "retained_runtime_is_ci_stand_in": True, "daemon_started": False}
 
 
@@ -217,7 +217,7 @@ def main():
             raise SystemExit(1)
         return
     assert args.old and args.new
-    prefix = "hermes-rc6-runtime-" + uuid.uuid4().hex[:12]
+    prefix = "hermes-rc7-runtime-" + uuid.uuid4().hex[:12]
     volume, container = prefix + "-data", prefix + "-probe"
     receipt = {"container": container, "volume": volume, "old": args.old, "new": args.new,
                "phase": "initialize", "passed": False, "cleaned": False, "actual_podman_host_tested": False}
