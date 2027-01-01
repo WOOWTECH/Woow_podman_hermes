@@ -44,6 +44,10 @@ repo_copy() {
       "$f" "$T" "$([[ $f == scripts/backup.sh ]] && echo 'echo /dev/null/backup' || echo 'exit 0')" >"$r/$f"
     chmod +x "$r/$f"
   done
+  # an installed 1.x unit: upgrade.sh reads the installed version from its Image= line (an unreadable
+  # version counts as 0.x -> 1.x, which refuses --no-backup; tests/upgrade-cross-line.sh covers that)
+  mkdir -p "$HOME/.config/containers/systemd"
+  printf '[Container]\nImage=localhost/woow-hermes-agent:v1.1.2-woow0\n' >"$HOME/.config/containers/systemd/hermes-agent.container"
 }
 env_file() { # env_file: the example as an installed hermes.env, mode 0600
   mkdir -p "$HOME/.config/hermes" && chmod 700 "$HOME/.config/hermes"
@@ -111,7 +115,7 @@ EOF
   chmod +x "$T/repo/tests/smoke.sh"
   # one installed unit, so the upgrade has a snapshot to roll back to
   mkdir -p "$HOME/.config/containers/systemd" "$HOME/.local/state/woow-quadlet/hermes"
-  echo '[Container]' >"$HOME/.config/containers/systemd/hermes-agent.container"
+  printf '[Container]\nImage=localhost/woow-hermes-agent:v1.1.2-woow0\n' >"$HOME/.config/containers/systemd/hermes-agent.container"
   printf '%s  %s\n' "$(sha256sum <"$HOME/.config/containers/systemd/hermes-agent.container" | cut -d' ' -f1)" \
     "$HOME/.config/containers/systemd/hermes-agent.container" >"$HOME/.local/state/woow-quadlet/hermes/manifest"
 }

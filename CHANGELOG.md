@@ -25,6 +25,15 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
 - `scripts/upgrade.sh`: after an automatic rollback it waits (bounded, `HERMES_ROLLBACK_PROVISION_WAIT_S`,
   default 1020 s) until `hermes-provision.service` is active or failed before the quick smoke, so a healthy
   rollback is no longer reported as "unhealthy too". Three new shim tests in `tests/install-flags.sh`.
+- **`scripts/upgrade.sh`: no automatic rollback from 0.x to 1.x (owner decision 2027-01-02).** When the
+  installed agent is Hermes 0.x (running image name, else its version label, else the unit's `Image=`; an
+  unreadable version counts as 0.x) and the target is 1.x, a failed upgrade stops the agent, puts the
+  previous units back without starting them, prints
+  `scripts/restore.sh --archive <pre-upgrade backup> --confirm-restore hermes` and exits 3. `--no-backup`
+  is refused for such an upgrade (exit 2, nothing changed). Failures within 0.x or within 1.x roll back
+  automatically as before (exit 1). `--help` lists the exit codes; new `tests/upgrade-cross-line.sh`
+  (shims, in `repo-checks.yml`); `tests/install-flags.sh` and `tests/package-dir.sh` give their fixtures a
+  1.x unit.
 - ddgs pin moves to 9.16.1 (the version the 1.1.2 base ships; primp unchanged), click 8.5.1, lxml 6.2.1.
 - Tests: `tests/image-test.sh` B6 accepts upstream 1.x's own `/opt/data/.hermes-uid-remap` marker
   (written by root as `hermes:root 644` by `docker/stage2-hook.sh`) and checks it separately (regular file,
@@ -47,7 +56,8 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
   that can touch `config.yaml` were not exercised in this rehearsal: the pre-start provisioning
   (`cont-init.d/05-woow-first-config`, `woow-provision --pre-start`, since woow5) and the woow5
   `cont-init.d/03-woow-dotenv` change (removing cleared keys, including OpenRouter's value in the model routes):
-  - Units-only rollback (what `upgrade.sh` does on failure: the old image on the migrated volume) boots and
+  - Units-only rollback (the old image on the migrated volume; what `upgrade.sh` did on failure before the
+    0.x -> 1.x change above, and no longer does across 0.x -> 1.x) boots and
     stays healthy; sessions written before and after the upgrade are readable, new writes work, the old
     Dashboard cookie still works, and starting 1.1.2 again afterwards is fine. It is not a return to the
     0.23.6 data, though: `state.db` stays at schema 35 (two new tables, two new `sessions` columns),

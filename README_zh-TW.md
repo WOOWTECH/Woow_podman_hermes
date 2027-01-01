@@ -423,10 +423,20 @@ scripts/upgrade.sh                       # [--no-llm] [--set KEY=VALUE]... [--re
 ```
 
 備份、單元快照、建置、`install.sh`、smoke。`--no-llm`、`--set` 與 `--rebuild` 會傳給 `install.sh`：
-`hermes.env` 沒有供應商金鑰、供應商設在 dashboard 或 `config.yaml` 時，請加 `--no-llm`。失敗時放回原本的單元，也就回到先前的映像 tag。agent 會把
-SQLite schema 向前遷移，跨 schema 變更的回復還需要用 `scripts/restore.sh` 還原升級前的封存檔。
-0.23.6 升 1.1.2 這一段實測過：舊映像在遷移過的資料上開得起來，但資料仍是 1.x 的 schema 和設定，1.x 自動啟用的
-預設外掛也還開著；只有 `scripts/restore.sh` 會回到升級前的狀態。
+`hermes.env` 沒有供應商金鑰、供應商設在 dashboard 或 `config.yaml` 時，請加 `--no-llm`。同一個主版本內（0.x 升 0.x、1.x 升 1.x）
+失敗時放回原本的單元，也就回到先前的映像 tag（exit 1）。agent 會把 SQLite schema 向前遷移，跨 schema 變更的回復還需要用
+`scripts/restore.sh` 還原升級前的封存檔。
+
+**從 0.x 升到 1.x（例如 0.23.6 升 1.1.2）失敗時，不會自動退回。** 1.x 第一次開機已經把 `state.db` 和 `config.yaml`
+遷移過了，舊映像直接跑在遷移後的資料上不是支援的組合（實測過：開得起來，但資料停在 1.x 的 schema 和設定）。
+這時 `upgrade.sh` 會停掉 agent、把舊版的單元檔放回去但不啟動、印出下面這行指令，並以 exit 3 結束：
+
+```bash
+scripts/restore.sh --archive ~/.local/share/woow-backups/hermes/backup-<ts> --confirm-restore hermes
+```
+
+它會還原升級前的備份，再用舊版啟動；升級開始之後寫入的內容會遺失。因此 0.x 升 1.x 不能加 `--no-backup`
+（exit 2，什麼都不改）。讀不到目前安裝的版本時，`upgrade.sh` 一律當成 0.x 升 1.x 處理。
 
 ## 備份與還原
 

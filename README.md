@@ -481,11 +481,25 @@ scripts/upgrade.sh                       # [--no-llm] [--set KEY=VALUE]... [--re
 
 Backup, unit snapshot, build, `install.sh`, smoke. `--no-llm`, `--set` and `--rebuild` are passed to
 `install.sh`: use `--no-llm` when `hermes.env` has no provider key because the provider is set up in
-the dashboard or `config.yaml`. On failure the previous units come back, and with
-them the previous image tag. The agent migrates its SQLite schema forward, so a rollback across a
-schema change also needs `scripts/restore.sh` with the pre-upgrade archive. For 0.23.6 to 1.1.2 this
-was rehearsed: the old image does start on the migrated data, but the data stays at the 1.x schema and
-config with the 1.x default plugins enabled; only `scripts/restore.sh` brings back the pre-upgrade state.
+the dashboard or `config.yaml`. On failure within the same major version (0.x to 0.x, 1.x to 1.x) the
+previous units come back, and with them the previous image tag (exit 1). The agent migrates its SQLite
+schema forward, so a rollback across a schema change also needs `scripts/restore.sh` with the
+pre-upgrade archive.
+
+**From 0.x to 1.x (for example 0.23.6 to 1.1.2) a failed upgrade is not rolled back automatically.** The
+first 1.x start has already migrated `state.db` and `config.yaml`, and the old image on that data is not a
+supported combination (rehearsed: it starts, but the data stays at the 1.x schema and config). Instead
+`upgrade.sh` stops the agent, puts the previous units back without starting them, prints the command
+below and exits with 3:
+
+```bash
+scripts/restore.sh --archive ~/.local/share/woow-backups/hermes/backup-<ts> --confirm-restore hermes
+```
+
+That restores the pre-upgrade backup and starts the previous version on it; anything written after the
+upgrade started is lost. Because of this, `--no-backup` is refused for a 0.x to 1.x upgrade (exit 2,
+nothing changed). When the installed version cannot be read, `upgrade.sh` treats the upgrade as 0.x to
+1.x.
 
 ## Backup and restore
 

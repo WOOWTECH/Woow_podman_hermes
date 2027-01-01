@@ -84,6 +84,11 @@ jobs:
       - name: upgrade.sh passes --no-llm/--set/--rebuild on; provider-key check; no false "lacks keys" warning
         run: tests/install-flags.sh
 
+      # Owner decision 2027-01-02: a failed 0.x -> 1.x upgrade is not rolled back automatically (exit 3,
+      # scripts/restore.sh named); same-line failures still roll back; --no-backup across it is refused.
+      - name: upgrade.sh across Hermes 0.x -> 1.x (no automatic rollback, restore.sh named)
+        run: tests/upgrade-cross-line.sh
+
       # image-ci builds and boots both releases. These legacy excerpts retain the
       # historical SQLite regressions alongside the current persistence image lane.
       - name: Scoped prompt GC, patch contract and SQLite regressions on upstream excerpts
