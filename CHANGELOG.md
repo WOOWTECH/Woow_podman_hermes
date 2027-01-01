@@ -43,9 +43,10 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
   woow6 across that change needs the pre-upgrade backup `scripts/upgrade.sh` takes (`scripts/restore.sh`), not
   the migrated volume; do not use `--no-backup` for this upgrade.
   Rehearsed on synthetic data with image `v0.23.6-woow2` (upstream 0.23.6 `a6d60eda`, the same core as
-  woow6, whose image was no longer available) against `v1.1.2-woow1`. The pre-start `config.yaml`
-  provisioning added after woow2 (`cont-init.d/05-woow-first-config`, `woow-provision --pre-start`, since
-  woow5) was not exercised in this rehearsal:
+  woow6, whose image was no longer available) against `v1.1.2-woow1`. Two start-up steps added after woow2
+  that can touch `config.yaml` were not exercised in this rehearsal: the pre-start provisioning
+  (`cont-init.d/05-woow-first-config`, `woow-provision --pre-start`, since woow5) and the woow5
+  `cont-init.d/03-woow-dotenv` change (removing cleared keys, including OpenRouter's value in the model routes):
   - Units-only rollback (what `upgrade.sh` does on failure: the old image on the migrated volume) boots and
     stays healthy; sessions written before and after the upgrade are readable, new writes work, the old
     Dashboard cookie still works, and starting 1.1.2 again afterwards is fine. It is not a return to the
