@@ -85,6 +85,15 @@ jobs:
             --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v1.1.2-woow1 \
             /t/test-paseo-launcher.py | tee "$RUNNER_TEMP/podman-launcher.json"
 
+      # Phase 1 holds the 1.x default plugins google/qqbot/weixin (cont-init.d/004-woow-hold-defaults):
+      # synthetic homes, upstream's own default-plugin and left-core code, no network.
+      - name: The 1.x default plugins are held, members who use them are not (004-woow-hold-defaults)
+        id: hold_defaults
+        run: |
+          podman run --rm --network none -v "$PWD:/repo:ro" \
+            --entrypoint /opt/hermes/.venv/bin/python localhost/woow-hermes-agent:v1.1.2-woow1 \
+            -I /repo/tests/test-hold-defaults.py
+
       - name: Upstream provenance matches the exact core release
         id: provenance
         run: |
@@ -184,6 +193,7 @@ jobs:
           RUNTIME_OUTCOME: ${{ steps.runtime.outcome }}
           LAUNCHER_NEGATIVE_OUTCOME: ${{ steps.launcher_negative.outcome }}
           FRESH_OUTCOME: ${{ steps.fresh.outcome }}
+          HOLD_DEFAULTS_OUTCOME: ${{ steps.hold_defaults.outcome }}
           PROVENANCE_OUTCOME: ${{ steps.provenance.outcome }}
           DASHBOARD_UPSTREAM_OUTCOME: ${{ steps.dashboard_upstream.outcome }}
           NEGATIVE_OUTCOME: ${{ steps.negative.outcome }}
@@ -192,7 +202,7 @@ jobs:
           python3 - <<'PY'
           import json, os, pathlib, subprocess
           outcomes = {name.lower(): os.environ[name + '_OUTCOME']
-              for name in ('BUILD', 'DEPS', 'LAUNCHER', 'LAUNCHER_NEGATIVE', 'RUNTIME', 'FRESH', 'PROVENANCE', 'DASHBOARD_UPSTREAM', 'NEGATIVE', 'UPGRADE')}
+              for name in ('BUILD', 'DEPS', 'LAUNCHER', 'LAUNCHER_NEGATIVE', 'RUNTIME', 'FRESH', 'HOLD_DEFAULTS', 'PROVENANCE', 'DASHBOARD_UPSTREAM', 'NEGATIVE', 'UPGRADE')}
           receipt = {'source_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
               'run_id': os.environ['GITHUB_RUN_ID'], 'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
               'outcomes': outcomes, 'acceptance_passed': all(x == 'success' for x in outcomes.values()),

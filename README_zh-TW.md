@@ -438,6 +438,13 @@ scripts/restore.sh --archive ~/.local/share/woow-backups/hermes/backup-<ts> --co
 它會還原升級前的備份，再用舊版啟動；升級開始之後寫入的內容會遺失。因此 0.x 升 1.x 不能加 `--no-backup`
 （exit 2，什麼都不改）。讀不到目前安裝的版本時，`upgrade.sh` 一律當成 0.x 升 1.x 處理。
 
+**1.x 預設外掛（第一階段）。** Hermes 1.x 預設會自動安裝並啟用 `google`、`qqbot`、`weixin` 三個外掛，本套件第一階段不裝：
+開機腳本 `cont-init.d/004-woow-hold-defaults` 先在每個 home 記成「已經給過」，上游就會略過。已經在用的 home
+（設了 Gemini 供應商，或 `.env`／容器環境變數裡有 QQ、微信帳號）照上游的遷移裝上，功能不會消失。已經裝上的不會被動到；
+要關掉用 `hermes plugins disable <名稱>`（不刪資料），之後想用再 `hermes plugins install <名稱>`。
+想照上游行為，在 `hermes-extra.env` 設 `WOOW_HOLD_DEFAULT_PLUGINS=off`。容器執行中用 `hermes profile create` 新建的 profile
+仍會被上游裝上。
+
 ## 備份與還原
 
 ```bash

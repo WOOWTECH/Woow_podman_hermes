@@ -25,7 +25,8 @@ jobs:
       - name: shellcheck the in-image provisioning scripts
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck
-          shellcheck -s bash container/rootfs/usr/local/bin/woow-provision container/rootfs/etc/cont-init.d/020-woow-provision \
+          shellcheck -s bash container/rootfs/usr/local/bin/woow-provision container/rootfs/etc/cont-init.d/004-woow-hold-defaults \
+            container/rootfs/etc/cont-init.d/020-woow-provision \
             container/rootfs/etc/cont-init.d/03-woow-dotenv container/rootfs/etc/cont-init.d/04-woow-paseo-origin \
             container/rootfs/etc/cont-init.d/05-woow-first-config tests/first-config-test.sh
 

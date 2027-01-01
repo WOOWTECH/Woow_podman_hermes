@@ -25,6 +25,22 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
 - `scripts/upgrade.sh`: after an automatic rollback it waits (bounded, `HERMES_ROLLBACK_PROVISION_WAIT_S`,
   default 1020 s) until `hermes-provision.service` is active or failed before the quick smoke, so a healthy
   rollback is no longer reported as "unhealthy too". Three new shim tests in `tests/install-flags.sh`.
+- **1.x default plugins held (phase 1, owner decision 2027-01-02).** Hermes 1.x installs and enables the
+  catalog plugins `google`, `qqbot` and `weixin` on the first start (`hermes-mobile-app-connector` has been
+  a default since 0.23.6 and is unchanged). New boot hook `cont-init.d/004-woow-hold-defaults` runs before
+  upstream's stage2 (`01-hermes-setup`) and records the three in each home's `_default_plugins_installed`
+  (upstream's `write_config_key`, one key; owner and mode kept; a new volume gets `config.yaml` seeded from
+  `cli-config.yaml.example` first, as stage2 would), so the default-plugin pass skips them. Not for a home
+  that uses the feature (upstream's `left_core_migration.feature_in_use`: a Gemini provider, QQ or WeChat
+  credentials), that already has the plugin, or that lists it in `plugins.enabled`: those follow upstream.
+  Upstream's only switch (`security.allow_lazy_installs` / `HERMES_DISABLE_LAZY_INSTALLS`) would also stop
+  that migration and every lazy dependency install, so it is not used. Installed plugins are not disabled
+  (`hermes plugins disable <name>` keeps the data); `WOOW_HOLD_DEFAULT_PLUGINS=off` follows upstream.
+  Known gap: a profile created while the container runs still gets them from upstream's post-create pass.
+  Tests: `tests/test-hold-defaults.py` (in the candidate image, no network; image CI step `hold_defaults`),
+  and `tests/upgrade-image.py` now also checks on the candidate that `plugins.enabled` is exactly the
+  member's, the three are recorded but not installed, and no install ledger gained a row. The Containerfile
+  checks the hook runs before `01-hermes-setup`.
 - **`scripts/upgrade.sh`: no automatic rollback from 0.x to 1.x (owner decision 2027-01-02).** When the
   installed agent is Hermes 0.x (running image name, else its version label, else the unit's `Image=`; an
   unreadable version counts as 0.x) and the target is 1.x, a failed upgrade stops the agent, puts the
@@ -39,8 +55,8 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
   (written by root as `hermes:root 644` by `docker/stage2-hook.sh`) and checks it separately (regular file,
   uid 1000, records 1000) instead of failing the "every file is 1000:1000" check. Image CI builds and tests
   `v1.1.2-woow1`.
-- Image CI upgrade rehearsal (`tests/upgrade-image.py`): the Hermes 1.x first start installs its new default
-  plugins (google, qqbot, weixin), records them in `_default_plugins_installed` and
+- Image CI upgrade rehearsal (`tests/upgrade-image.py`): without the hold above, the Hermes 1.x first start
+  installs its new default plugins (google, qqbot, weixin), records them in `_default_plugins_installed` and
   `plugins/.install-metadata.json`, and its plugin admission (`hermes_cli/plugins_admission.py`) rewrites
   `plugins.enabled`/`plugins.disabled` sorted. The member's disabled plugins stay disabled (only the order
   changes), so nothing is restored; verify now compares the ledger by rows (member rows unchanged, new rows
@@ -62,7 +78,7 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
     Dashboard cookie still works, and starting 1.1.2 again afterwards is fine. It is not a return to the
     0.23.6 data, though: `state.db` stays at schema 35 (two new tables, two new `sessions` columns),
     `config.yaml` stays at 61 with the 1.x keys (`dashboard`, `goals`, `voice`), and the default plugins 1.x
-    enabled (google, qqbot, weixin) stay enabled. Treat it as a way to get the agent back up, not as the
+    enabled (google, qqbot, weixin; rehearsed before the hold above) stay enabled. Treat it as a way to get the agent back up, not as the
     rollback.
   - The rollback is `scripts/restore.sh --archive <pre-upgrade backup> --confirm-restore hermes`: after it,
     0.23.6 runs on schema 34 / config 56 with the same sessions, settings and plugin lists as before the

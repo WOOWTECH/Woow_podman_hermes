@@ -501,6 +501,15 @@ upgrade started is lost. Because of this, `--no-backup` is refused for a 0.x to 
 nothing changed). When the installed version cannot be read, `upgrade.sh` treats the upgrade as 0.x to
 1.x.
 
+**1.x default plugins (phase 1).** Hermes 1.x installs and enables the catalog plugins `google`, `qqbot`
+and `weixin` by default. This package does not: the boot hook `cont-init.d/004-woow-hold-defaults` records
+them as already given in each home, so upstream skips them. A home that already uses one of them (a Gemini
+provider, a QQ or WeChat account in `.env` or the container environment) still gets it, as upstream's
+migration intends. Plugins already installed are not touched; `hermes plugins disable <name>` turns one
+off without deleting its data, and `hermes plugins install <name>` installs one later. Set
+`WOOW_HOLD_DEFAULT_PLUGINS=off` in `hermes-extra.env` to follow upstream. A profile created while the
+container runs (`hermes profile create`) still gets them from upstream.
+
 ## Backup and restore
 
 ```bash

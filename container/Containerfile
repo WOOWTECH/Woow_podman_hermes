@@ -103,6 +103,9 @@ RUN git clone --filter=blob:none https://github.com/obra/superpowers.git /tmp/sp
 # application tree root-owned and world-readable on purpose, and the TUI runs from it as any UID.
 
 # Provisioning that must touch the data volume, shipped as image files:
+#   /etc/cont-init.d/004-woow-hold-defaults boot, before stage2 (01-hermes-setup): the 1.x default
+#                                        plugins google/qqbot/weixin are recorded as given, so the
+#                                        default-plugin pass does not install them (phase 1)
 #   /etc/cont-init.d/020-woow-provision  boot: cache reset on image change, skills seed
 #   /etc/cont-init.d/03-woow-dotenv      boot: provider keys merged into /opt/data/.env
 #   /usr/local/bin/woow-provision        post-start (hermes-provision.service): tools/plugins once,
@@ -112,7 +115,7 @@ RUN git clone --filter=blob:none https://github.com/obra/superpowers.git /tmp/sp
 #   /etc/cont-init.d/05-woow-first-config first boot: woow-provision --pre-start, before the dashboard
 COPY rootfs/ /
 COPY fix-model-routes.py /opt/woow/fix-model-routes.py
-RUN chmod 0755 /etc/cont-init.d/020-woow-provision /etc/cont-init.d/03-woow-dotenv \
+RUN chmod 0755 /etc/cont-init.d/004-woow-hold-defaults /etc/cont-init.d/020-woow-provision /etc/cont-init.d/03-woow-dotenv \
                /etc/cont-init.d/04-woow-paseo-origin /etc/cont-init.d/05-woow-first-config \
                /usr/local/bin/woow-provision
 
@@ -186,6 +189,8 @@ RUN command -v tmux officecli \
  && rm -rf /tmp/woow-proof \
  && test -x /opt/woow/paseo_origin.py && test -x /etc/cont-init.d/04-woow-paseo-origin \
  && test -x /etc/cont-init.d/05-woow-first-config && test -x /usr/local/bin/woow-provision \
+ && test -x /etc/cont-init.d/004-woow-hold-defaults && bash -n /etc/cont-init.d/004-woow-hold-defaults \
+ && test "$(ls /etc/cont-init.d | LC_ALL=C sort | grep -n -e '^004-woow-hold-defaults$' -e '^01-hermes-setup$' | cut -d: -f2 | tr '\n' ' ')" = '004-woow-hold-defaults 01-hermes-setup ' \
  && test "$(printf 'https://hermes.example.com/' | python3 -I /opt/woow/paseo_origin.py)" = https://hermes.example.com \
  && node -e 'const [a,b,c]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=19)?0:1)' \
  && /opt/hermes/.venv/bin/python3 -c 'from ddgs import DDGS' \

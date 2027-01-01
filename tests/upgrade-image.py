@@ -211,6 +211,27 @@ for root,sid,text in ((home,"upgrade-history","preserved synthetic history"),
         assert any(m.get("content")==text for m in db.get_messages(sid))
 print("profile/history/config/provider/plugin identity and choices preserved")
 '''
+# The 1.1.2 candidate ships cont-init.d/004-woow-hold-defaults (phase 1: the 1.x default plugins are
+# not installed automatically). On the candidate the generic verify above still allows recorded default
+# installs; this adds that none happened: plugins.enabled is exactly the member's, google/qqbot/weixin
+# are recorded as given but have no directory, and no install ledger gained a row.
+verify_held = '''
+acceptance_check="held-defaults"
+held={"google","qqbot","weixin"}
+for root in (home,profile_root):
+    config=yaml.safe_load((root/"config.yaml").read_text())
+    acceptance_check="held-defaults-enabled:"+root.name
+    assert set(config["plugins"]["enabled"])=={"security-guidance"},"plugins.enabled changed: "+repr(config["plugins"]["enabled"])
+    acceptance_check="held-defaults-recorded:"+root.name
+    assert held<=set(config.get("_default_plugins_installed") or []),"held defaults not recorded"
+    assert (root/".woow-default-hold-v1").is_file(),"004-woow-hold-defaults did not run"
+    acceptance_check="held-defaults-not-installed:"+root.name
+    assert not [n for n in sorted(held) if (root/"plugins"/n).exists()],"a held default plugin was installed"
+for name in ledgers:
+    acceptance_check="held-defaults-ledger:"+name
+    assert set(json.loads((home/name).read_text() or "{}"))==set(ledgers[name]),"install ledger gained a row: "+name
+print("held 1.x default plugins: recorded, not installed, not enabled")
+'''
 verify_old_session = '''
 acceptance_check="restored-dashboard-session"
 r=u.Request("http://127.0.0.1:9119/api/config",headers={"Cookie":(home/"acceptance-cookie").read_text()})
@@ -265,7 +286,7 @@ try:
         receipt["phase"] = "candidate-provision"
         run("podman", "exec", containers[1], "/usr/local/bin/woow-provision", "--wait", "300", timeout=360)
         receipt["phase"] = "candidate-preservation"
-        execute(containers[1], verify)
+        execute(containers[1], verify + verify_held)
         # 0.23.6 deliberately binds sessions to credentials and supports revocation.
         # Preserve the native boundary: re-login with the SAME credentials, never
         # add a legacy verifier or rotate the operator's password/signing secret.
@@ -278,7 +299,7 @@ try:
         receipt["phase"] = "candidate-restart"
         run("podman", "restart", "--time", "30", containers[1], timeout=60)
         wait_healthy(containers[1])
-        execute(containers[1], verify + verify_new_session)
+        execute(containers[1], verify + verify_held + verify_new_session)
         receipt["session_transition"]["new_session_survives_restart"] = True
         receipt["phase"] = "rollback-restore"
         run("podman", "stop", "--time", "30", containers[1], timeout=60)
