@@ -42,7 +42,10 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
 - Data: the first 1.x start migrates `config.yaml` (56 to 61) and `state.db` (34 to 35); rolling back to
   woow6 across that change needs the pre-upgrade backup `scripts/upgrade.sh` takes (`scripts/restore.sh`), not
   the migrated volume; do not use `--no-backup` for this upgrade.
-  Rehearsed on synthetic data (0.23.6 upstream `a6d60eda`, the woow6 base, against `v1.1.2-woow1`):
+  Rehearsed on synthetic data with image `v0.23.6-woow2` (upstream 0.23.6 `a6d60eda`, the same core as
+  woow6, whose image was no longer available) against `v1.1.2-woow1`. The pre-start `config.yaml`
+  provisioning added after woow2 (`cont-init.d/05-woow-first-config`, `woow-provision --pre-start`, since
+  woow5) was not exercised in this rehearsal:
   - Units-only rollback (what `upgrade.sh` does on failure: the old image on the migrated volume) boots and
     stays healthy; sessions written before and after the upgrade are readable, new writes work, the old
     Dashboard cookie still works, and starting 1.1.2 again afterwards is fine. It is not a return to the
