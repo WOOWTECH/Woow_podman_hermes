@@ -111,6 +111,8 @@ The verifier checks each field against its own immutable pin and checks all comm
 Login contract: upstream now serves absolute HTTPS font stylesheets, not /fonts assets.
 Check that prefixing preserves those URLs and still prefixes auth links/actions.
 
+History (removed in v1.1.2-quadlet.1, the files below are no longer in the repo; Hermes v1.1.2
+contains this fix, and image-ci.yml checks the two Dashboard files against upstream v1.1.2 instead):
 Upstream 1.0.1 Dashboard fix (quadlet.5 / woow6): vendored byte-for-byte from
 https://github.com/WOOWTECH/Woow_ha_hermes_add_on @ 24701b00826511a0269eda91d5cb8a93f8c5a791
 (HA add-on 0.1.24, WOOWTECH/Woow_ha_hermes_add_on PR #36; both files are byte-identical at that PR's

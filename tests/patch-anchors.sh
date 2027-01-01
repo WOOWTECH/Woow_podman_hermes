@@ -3,9 +3,8 @@
 # before a build gets that far:
 #   - container/patches/scoped-prompt-gc.py accepts the upstream session module (its reviewed source
 #     hash) and its output passes its own --check
-#   - container/patches/upstream-1.0.1-dashboard.py: --check refuses the unpatched source, the
-#     patch applies to the reviewed source hashes, its output passes --check, and a changed source is
-#     refused without writing either file
+#   - every file pinned in container/upstream.json source_sha256 (including the two Dashboard files,
+#     which v1.1.2 ships with the 1.0.1 fix; the old backport script is gone) has its reviewed hash
 #   - the upstream contracts that replaced the dropped iss-callback / iss-permissive patches and the
 #     approval patch are still there (the same anchors upstream-contract.py and the Containerfile
 #     build proof rely on)
