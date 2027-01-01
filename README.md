@@ -483,7 +483,9 @@ Backup, unit snapshot, build, `install.sh`, smoke. `--no-llm`, `--set` and `--re
 `install.sh`: use `--no-llm` when `hermes.env` has no provider key because the provider is set up in
 the dashboard or `config.yaml`. On failure the previous units come back, and with
 them the previous image tag. The agent migrates its SQLite schema forward, so a rollback across a
-schema change also needs `scripts/restore.sh` with the pre-upgrade archive.
+schema change also needs `scripts/restore.sh` with the pre-upgrade archive. For 0.23.6 to 1.1.2 this
+was rehearsed: the old image does start on the migrated data, but the data stays at the 1.x schema and
+config with the 1.x default plugins enabled; only `scripts/restore.sh` brings back the pre-upgrade state.
 
 ## Backup and restore
 

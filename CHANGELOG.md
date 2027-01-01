@@ -42,6 +42,17 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
 - Data: the first 1.x start migrates `config.yaml` (56 to 61) and `state.db` (34 to 35); rolling back to
   woow6 across that change needs the pre-upgrade backup `scripts/upgrade.sh` takes (`scripts/restore.sh`), not
   the migrated volume; do not use `--no-backup` for this upgrade.
+  Rehearsed on synthetic data (0.23.6 upstream `a6d60eda`, the woow6 base, against `v1.1.2-woow1`):
+  - Units-only rollback (what `upgrade.sh` does on failure: the old image on the migrated volume) boots and
+    stays healthy; sessions written before and after the upgrade are readable, new writes work, the old
+    Dashboard cookie still works, and starting 1.1.2 again afterwards is fine. It is not a return to the
+    0.23.6 data, though: `state.db` stays at schema 35 (two new tables, two new `sessions` columns),
+    `config.yaml` stays at 61 with the 1.x keys (`dashboard`, `goals`, `voice`), and the default plugins 1.x
+    enabled (google, qqbot, weixin) stay enabled. Treat it as a way to get the agent back up, not as the
+    rollback.
+  - The rollback is `scripts/restore.sh --archive <pre-upgrade backup> --confirm-restore hermes`: after it,
+    0.23.6 runs on schema 34 / config 56 with the same sessions, settings and plugin lists as before the
+    upgrade; anything written under 1.1.2 is gone.
 
 - Agent Connect **rc7** (plugin `0.1.5-rc.7`, local candidate, not tagged): since 2026-12-31 `npm audit`
   lists four high-severity `ws` DoS advisories for 8.23.0, so the rc6 recipe stopped at its audit gate

@@ -425,6 +425,8 @@ scripts/upgrade.sh                       # [--no-llm] [--set KEY=VALUE]... [--re
 備份、單元快照、建置、`install.sh`、smoke。`--no-llm`、`--set` 與 `--rebuild` 會傳給 `install.sh`：
 `hermes.env` 沒有供應商金鑰、供應商設在 dashboard 或 `config.yaml` 時，請加 `--no-llm`。失敗時放回原本的單元，也就回到先前的映像 tag。agent 會把
 SQLite schema 向前遷移，跨 schema 變更的回復還需要用 `scripts/restore.sh` 還原升級前的封存檔。
+0.23.6 升 1.1.2 這一段實測過：舊映像在遷移過的資料上開得起來，但資料仍是 1.x 的 schema 和設定，1.x 自動啟用的
+預設外掛也還開著；只有 `scripts/restore.sh` 會回到升級前的狀態。
 
 ## 備份與還原
 
