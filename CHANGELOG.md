@@ -40,7 +40,9 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
   Tests: `tests/test-hold-defaults.py` (in the candidate image, no network; image CI step `hold_defaults`),
   and `tests/upgrade-image.py` now also checks on the candidate that `plugins.enabled` is exactly the
   member's, the three are recorded but not installed, and no install ledger gained a row. The Containerfile
-  checks the hook runs before `01-hermes-setup`.
+  checks the hook runs before `01-hermes-setup`. The hook is one file shared with the Home Assistant add-on
+  and the k3s chart (sha256 `2457915961e3cbf3677bc9fbf082a7e8ecdf0dd1f7a463d890415a150a58e039`); on an error
+  it logs only the exception type, never a line of `config.yaml`.
 - **`scripts/upgrade.sh`: no automatic rollback from 0.x to 1.x (owner decision 2027-01-02).** When the
   installed agent is Hermes 0.x (running image name, else its version label, else the unit's `Image=`; an
   unreadable version counts as 0.x) and the target is 1.x, a failed upgrade stops the agent, puts the

@@ -204,12 +204,14 @@ def case_off(root):
 
 def case_broken(root):
     data = mkdata(root)
-    (data / "config.yaml").write_text("plugins: [unclosed\n  : :\n")
+    (data / "config.yaml").write_text("plugins: [unclosed-woowmarker\n  : :\n")
     raw = (data / "config.yaml").read_text()
     p = run(data)
     check("broken config.yaml: exit 0", p.returncode == 0, p.stderr)
     check("broken config.yaml: not rewritten, no stamp", (data / "config.yaml").read_text() == raw and not (data / STAMP).exists())
     check("broken config.yaml: reason logged", "not done" in p.stderr, p.stderr)
+    # A YAML parser error quotes the offending line (it may hold a key); only the exception type is logged.
+    check("broken config.yaml: no config.yaml content in the log", "woowmarker" not in p.stdout + p.stderr, p.stderr)
 
 
 def case_changed_list(root):

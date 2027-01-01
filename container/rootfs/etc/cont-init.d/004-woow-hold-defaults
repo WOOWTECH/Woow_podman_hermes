@@ -104,12 +104,17 @@ def seed(home):
     print(TAG, f"{home}: seeded config.yaml from {src.name} (new volume)")
 
 
+def why(exc):
+    """Only our own messages: a YAML parser error quotes the offending line of config.yaml (keys, tokens)."""
+    return str(exc) if type(exc) is RuntimeError else type(exc).__name__
+
+
 def in_use(home, name):
     rows = [row for row in LEFT_CORE if row.plugin == name]
     try:
         return any(feature_in_use(row, home, process_env=(home == DATA)) for row in rows)
     except Exception as exc:  # cannot tell: do not take a feature away
-        print(TAG, f"{home}: could not check whether {name} is in use ({exc}); not held", file=sys.stderr)
+        print(TAG, f"{home}: could not check whether {name} is in use ({why(exc)}); not held", file=sys.stderr)
         return True
 
 
@@ -172,7 +177,7 @@ for home in homes:
             failed += 1
     except Exception as exc:
         failed += 1
-        print(TAG, f"{home}: not done: {exc}", file=sys.stderr)
+        print(TAG, f"{home}: not done: {why(exc)}", file=sys.stderr)
 sys.exit(1 if failed else 0)
 PY
 exit 0
