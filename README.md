@@ -259,22 +259,22 @@ Steps after `install.sh` (or `upgrade.sh`):
 
 1. Open the dashboard **from the public URL** (or from `HERMES_PASEO_EXTRA_ORIGIN`) and log in.
 2. **Plugins** → *Git URL or owner/repo*: `WOOWTECH/hermes-paseo-plugin`. Install and enable only after
-   reviewing the source and permissions prompt. For a reproducible **new install**, use the released
-   `0.1.5-rc.6` commit (full SHA, not a tag; this repository pins it once, in
-   `docs/agent-connect-rc6-update.sh`) as the Hermes service user, from this repository's checkout:
+   reviewing the source and permissions prompt. For a reproducible **new install**, use the reviewed
+   `0.1.5-rc.7` commit (full SHA, not a tag; this repository pins it once, in
+   `docs/agent-connect-rc7-update.sh`; **pending**: rc.7 is not tagged yet, see the guide) as the Hermes service user, from this repository's checkout:
 
    ```bash
-   ref=$(sed -n 's/^target=//p' docs/agent-connect-rc6-update.sh)
+   ref=$(sed -n 's/^target=//p' docs/agent-connect-rc7-update.sh)
    podman exec --user hermes --env HOME=/opt/data --env HERMES_HOME=/opt/data --workdir /opt/data \
      hermes-agent hermes plugins install WOOWTECH/hermes-paseo-plugin --ref "$ref" --enable
    ```
 
-   For an existing checkout, use the [staged rc6 update and rollback procedure](docs/agent-connect-rc6.md)
-   after upgrading to image `v0.23.6-woow4` or later (current: `v0.23.6-woow6`). It checks the canonical host/runtime pair, prepares the new
+   For an existing checkout, use the [staged rc7 update and rollback procedure](docs/agent-connect-rc7.md)
+   after upgrading to image `v0.23.6-woow4` or later (current: `v1.1.2-woow1`). It checks the canonical host/runtime pair, prepares the new
    runtime from private staged source **before stopping** the old daemon, and fast-forwards the same clean
    checkout after success. Preserve state, pairing, selected target, existing admission/ledger controls and
-   r4/r3/r2 rollback releases. Keep paused/disabled choices; do not use `plugins install --force` or bypass
-   admission. The exact rc6 runtime is `0.11.2-r5-fbfb05455059`, retaining Paseo CLI/server `0.11.2`.
+   r5/r4/r3/r2 rollback releases. Keep paused/disabled choices; do not use `plugins install --force` or bypass
+   admission. The exact rc7 runtime is `0.11.2-r6-5f7513d7a894`, retaining Paseo CLI/server `0.11.2`.
    Runtime `0.17.4` remains incompatible with Hermes.
 
 3. Open **Agent Connect**. The first start downloads the Paseo runtime; wait until the page says it is running.
@@ -481,9 +481,34 @@ scripts/upgrade.sh                       # [--no-llm] [--set KEY=VALUE]... [--re
 
 Backup, unit snapshot, build, `install.sh`, smoke. `--no-llm`, `--set` and `--rebuild` are passed to
 `install.sh`: use `--no-llm` when `hermes.env` has no provider key because the provider is set up in
-the dashboard or `config.yaml`. On failure the previous units come back, and with
-them the previous image tag. The agent migrates its SQLite schema forward, so a rollback across a
-schema change also needs `scripts/restore.sh` with the pre-upgrade archive.
+the dashboard or `config.yaml`. On failure within the same major version (0.x to 0.x, 1.x to 1.x) the
+previous units come back, and with them the previous image tag (exit 1). The agent migrates its SQLite
+schema forward, so a rollback across a schema change also needs `scripts/restore.sh` with the
+pre-upgrade archive.
+
+**From 0.x to 1.x (for example 0.23.6 to 1.1.2) a failed upgrade is not rolled back automatically.** The
+first 1.x start has already migrated `state.db` and `config.yaml`, and the old image on that data is not a
+supported combination (rehearsed: it starts, but the data stays at the 1.x schema and config). Instead
+`upgrade.sh` stops the agent, puts the previous units back without starting them, prints the command
+below and exits with 3:
+
+```bash
+scripts/restore.sh --archive ~/.local/share/woow-backups/hermes/backup-<ts> --confirm-restore hermes
+```
+
+That restores the pre-upgrade backup and starts the previous version on it; anything written after the
+upgrade started is lost. Because of this, `--no-backup` is refused for a 0.x to 1.x upgrade (exit 2,
+nothing changed). When the installed version cannot be read, `upgrade.sh` treats the upgrade as 0.x to
+1.x.
+
+**1.x default plugins (phase 1).** Hermes 1.x installs and enables the catalog plugins `google`, `qqbot`
+and `weixin` by default. This package does not: the boot hook `cont-init.d/004-woow-hold-defaults` records
+them as already given in each home, so upstream skips them. A home that already uses one of them (a Gemini
+provider, a QQ or WeChat account in `.env` or the container environment) still gets it, as upstream's
+migration intends. Plugins already installed are not touched; `hermes plugins disable <name>` turns one
+off without deleting its data, and `hermes plugins install <name>` installs one later. Set
+`WOOW_HOLD_DEFAULT_PLUGINS=off` in `hermes-extra.env` to follow upstream. A profile created while the
+container runs (`hermes profile create`) still gets them from upstream.
 
 ## Backup and restore
 

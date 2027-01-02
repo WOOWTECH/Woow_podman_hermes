@@ -164,6 +164,13 @@ if [[ $defaults == "$want" ]]; then
 else
   warn "A9 provisioning defaults differ (a value changed in the dashboard is kept): ${defaults//$'\n'/ | }"
 fi
+# 1.x reads an unset dashboard.sessions as gateway; woow-provision pins the 0.23.6 behaviour
+sessions=$(podman exec -u hermes hermes-agent /opt/hermes/.venv/bin/hermes config get dashboard.sessions 2>/dev/null || true)
+if [[ $sessions == legacy ]]; then
+  pass "A9 dashboard.sessions is legacy (the 0.23.6 behaviour)"
+else
+  warn "A9 dashboard.sessions is '${sessions:-unset}' (1.x reads unset as gateway; a member's choice is kept)"
+fi
 
 # A10 secret hygiene. A raw substring search is the only practical way to check this without
 # parsing every log format, but it is only trustworthy for secrets at least SECRET_HYGIENE_MIN_LEN

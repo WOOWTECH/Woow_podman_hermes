@@ -7,7 +7,9 @@
 # 0.1.21 image. Up to woow5 only ddgs was pinned; primp 2.0.3 reached PyPI on 2026-12-24 and, with the
 # base's `exclude-newer = "3 days"` (/opt/hermes/pyproject.toml), a woow2 built from 2026-12-27 on has
 # 2.0.3 (as image-ci run 52175428175 did) and moves back to 2.0.2 on woow5.
+# v1.1.2-quadlet.1: Hermes v1.1.2 already bundles ddgs 9.16.1 + primp 2.0.2; pinned to the base versions so
+# the install is a verified no-op.
 # Changing a line is a dependency upgrade: take the version and the sha256 of the wheel from
 # https://pypi.org/pypi/<name>/<version>/json (amd64 only: cp310-abi3 manylinux x86_64 for primp).
-ddgs==9.16.0 --hash=sha256:175d9198c958a263f51a06a54368ba0b41294942c0cd29f4aa71be03dbcd5f4a
+ddgs==9.16.1 --hash=sha256:9ac0b3c19d865a9bfbf7bc7cc8090bd43d1e7adfb083a017bbece360a22e21b6
 primp==2.0.2 --hash=sha256:d75d6151f131ce33da6fc141a27f533796dfcbe93d3a2cb28e9a5c4b489cf9e2

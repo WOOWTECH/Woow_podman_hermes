@@ -29,6 +29,9 @@ DATA=/opt/data
 CFG="$DATA/config.yaml"
 POLICY_STAMP="$DATA/.woow-policy-v1"
 DEFAULTS_STAMP="$DATA/.woow-defaults-v1"
+# v1.1.2-quadlet.1 (Hermes 1.x): the 1.x defaults below; its own stamp, so a volume from 0.23.6 that has the
+# two stamps above still gets them before the services on its first 1.x start.
+DEFAULTS_1X_STAMP="$DATA/.woow-defaults-1x-v1"
 installer_wait=180
 wait_s=0 mode=post me=woow-provision
 case ${1:-} in
@@ -53,9 +56,10 @@ fi
 # root, which replaces the file and leaves it root-owned; run everything as the hermes user instead.
 if [[ $(id -u) -eq 0 ]]; then exec /command/s6-setuidgid hermes "$0" "$@"; fi
 if [[ $mode == pre ]]; then
-  # Both stamps: nothing left to write before the services (each `config get` costs seconds, and the
-  # Dashboard waits for this hook).
-  [[ -f $POLICY_STAMP && -f $DEFAULTS_STAMP ]] && exit 0
+  # All stamps: nothing left to write before the services (each `config get` costs seconds, and the
+  # Dashboard waits for this hook). The 1.x stamp is part of it: dashboard.sessions has to be
+  # in config.yaml before the dashboard starts, or the first 1.x start runs it in gateway mode.
+  [[ -f $POLICY_STAMP && -f $DEFAULTS_STAMP && -f $DEFAULTS_1X_STAMP ]] && exit 0
   [[ -f $CFG ]] || { echo "$me: $CFG missing before the services start" >&2; exit 1; }
   # The default plugins pass commits plugins.enabled when it is done; the writers below would undo
   # it the same way, so wait until it is gone: first until no installer child is alive (stage2 starts
@@ -135,6 +139,39 @@ if [[ ! -f $DEFAULTS_STAMP ]]; then
   set_default web.extract_backend parallel
   # Reached only when all four succeeded (set -e): after a failure the next run tries again.
   touch "$DEFAULTS_STAMP"
+fi
+# v1.1.2-quadlet.1 (Hermes 1.x): defaults that 1.x turns on and that spend members' model quota or
+# replace pinned plugins on their own. Upstream ships them non-empty, so set_default (empty-only)
+# cannot write them: write each one only while config.yaml has no explicit value, once
+# (.woow-defaults-1x-v1), so a member's later choice in the dashboard/Webapp is kept.
+set_if_absent() {
+  if /opt/hermes/.venv/bin/python -I - "$CFG" "$1" <<'PY'
+import sys, yaml
+try:
+    doc = yaml.safe_load(open(sys.argv[1])) or {}
+except FileNotFoundError:
+    doc = {}
+node = doc
+for part in sys.argv[2].split("."):
+    if not isinstance(node, dict) or node.get(part) is None:
+        sys.exit(0)  # absent, or null (a full rewrite by `config set` can leave a null default behind)
+    node = node[part]
+sys.exit(1)
+PY
+  then
+    hermes_cli config set "$1" "$2" >/dev/null && echo "$me: set $1 = $2"
+  fi
+}
+if [[ ! -f $DEFAULTS_1X_STAMP ]]; then
+  set_if_absent display.prompt_suggestions false
+  set_if_absent cron.proactive false
+  set_if_absent goals.max_turns 20
+  set_if_absent plugins.auto_apply false
+  # 1.1.2 reads an unset dashboard.sessions as "gateway" (web_server_session_relay.sessions_mode):
+  # the legacy dashboard's chats then go through the gateway. Pin the 0.23.6 behaviour explicitly
+  # Upstream docker.md:227 says unset is legacy, the code says gateway.
+  set_if_absent dashboard.sessions legacy
+  touch "$DEFAULTS_1X_STAMP"
 fi
 # v0.23.6 uses native browser_exec with the baked Chromium. The former
 # browser.backend=off selected agent-browser, which upstream removed. Preserve

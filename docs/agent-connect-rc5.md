@@ -4,7 +4,7 @@ This follow-up bakes the canonical host files of released plugin `0.1.5-rc.5`
 into the image, shipped as package `v0.23.6-quadlet.3` / image
 `v0.23.6-woow4` (a new tag, because `scripts/build-image.sh` and `upgrade.sh`
 never rebuild an image whose tag already exists on a host). The plugin update
-for existing installations is the [rc6 recipe](agent-connect-rc6.md): the rc5
+for existing installations is the [rc7 recipe](agent-connect-rc7.md): the rc5
 recipe below stops at its own audit gate (r4's `hono 4.13.16` has an indexed
 advisory) and is kept for reference.
 Hermes core remains `a6d60eda2aa6d0bf59189a79647ca8e35600a141` and the official
@@ -135,5 +135,6 @@ separate contracts; this change implements neither.
 Plugin `0.1.5-rc.6` (Hono security refresh) keeps these four host bytes but
 changes the runtime to `0.11.2-r5-fbfb05455059` (new `runtime/package.json` and
 `runtime/package-lock.json`). Do not point this recipe at rc6 by editing the
-target alone: rc6 has its own reviewed [update and rollback recipes](agent-connect-rc6.md)
-(r5 prepared before stop; the rc6 controller stops r5; r4/r3/r2 stay retained).
+target alone: rc6 had its own reviewed update and rollback recipes, now replaced by
+[rc7](agent-connect-rc7.md) (ws 8.23.4, runtime r6 prepared before stop; the rc7 controller stops r6;
+r5/r4/r3/r2 stay retained).

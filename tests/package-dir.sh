@@ -71,10 +71,10 @@ case ${0##*/} in
     exec /bin/mv "$@" ;;
   smoke.sh)
     if [[ ${1-} == --quick ]]; then
-      [[ -f $HOME/restarted && $(<"$UNIT") == previous ]]
+      [[ -f $HOME/restarted && $(head -n1 "$UNIT") == previous ]]
       : >"$HOME/restored"
     else
-      [[ -f $HOME/applied && $(<"$UNIT") != previous && ! -f $HOME/smoked ]]
+      [[ -f $HOME/applied && $(head -n1 "$UNIT") != previous && ! -f $HOME/smoked ]]
       if [[ -f $ptr ]] && cmp -s "$ptr" - <<<"$PKG"; then touch "$HOME/early"; fi
       : >"$HOME/smoked"
       [[ $FAIL != smoke ]]
@@ -99,7 +99,9 @@ check() (
     previous) cp "$home/old" "$ptr" ;;
     directory) mkdir "$ptr" ;;
   esac
-  echo previous >"$unit"
+  # A 1.x unit: upgrade.sh reads the installed version from Image= (an unreadable one counts as 0.x -> 1.x,
+  # which is not rolled back automatically and refuses --no-backup; tests/upgrade-cross-line.sh covers that).
+  printf 'previous\nImage=localhost/woow-hermes-agent:v1.1.2-woow0\n' >"$unit"
   sha256sum "$unit" >"$state/manifest"
   cp "$state/manifest" "$home/before"
   local -a args=(install.sh --no-llm --no-build)

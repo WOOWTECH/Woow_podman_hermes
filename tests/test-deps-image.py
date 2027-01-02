@@ -4,7 +4,10 @@
 Default (no network, blocking in CI):
 1. container/deps/check-deps.py with the image's own Python as root: ddgs, primp and what they need are the
    pinned versions, once each, and /root/.cache/uv does not exist.
-2. The ddgs CLI the install puts next to the packages starts (`ddgs --help`).
+2. The ddgs CLI starts (`ddgs --help`). Its path comes from ddgs' own installed RECORD, not a fixed
+   directory: the 1.1.2 base already ships the pinned ddgs in the venv (CLI in .venv/bin), so the
+   `uv pip install --target` step only checks it and creates no site-packages/bin; on a base without
+   ddgs the same step installs it and the RECORD points at site-packages/bin.
 3. Hermes' own ddgs search worker (plugins/web/ddgs/_search_worker.py, the child process Hermes runs
    for every web search when `web.search_backend` is ddgs), as HERMES_UID 1000, imports ddgs and
    primp from the image: without a network it must answer a JSON envelope whose error is a network
@@ -25,6 +28,9 @@ import urllib.parse
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 PY = "/opt/hermes/.venv/bin/python3"
+# Where the installer put the ddgs console script, from the RECORD of the ddgs that Python imports.
+FIND_CLI = ("import importlib.metadata as m, pathlib; d = m.distribution('ddgs'); "
+            "print(next(pathlib.Path(d.locate_file(f)).resolve() for f in d.files if f.parts[-2:] == ('bin', 'ddgs')))")
 IMPORT_ERRORS = ("ModuleNotFoundError", "ImportError", "No module named")
 QUERY = {"query": "Home Assistant", "safe_limit": 3}
 
@@ -71,8 +77,9 @@ def main():
         failures.append("check-deps.py failed in the image")
 
     r = podman("run", "--rm", "--network", "none", "--user", "1000:1000", "--entrypoint", "/bin/bash", image,
-               "-c", f'"$({PY} -c "import site; print(site.getsitepackages()[0])")/bin/ddgs" --help')
-    print(f"ddgs --help: exit {r.returncode}, {r.stdout.splitlines()[0] if r.stdout else r.stderr[-200:]!r}")
+               "-c", f'cli="$({PY} -I -c "{FIND_CLI}")" && echo "$cli" && "$cli" --help')
+    lines = r.stdout.splitlines()
+    print(f"ddgs --help: exit {r.returncode}, {' | '.join(lines[:2]) if lines else r.stderr[-200:]!r}")
     if r.returncode or "Usage" not in r.stdout:
         failures.append("the ddgs CLI does not start")
 

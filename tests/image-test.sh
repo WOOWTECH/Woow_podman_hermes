@@ -126,8 +126,8 @@ podman volume rm -f "$PFX-data-race" >/dev/null 2>&1
 # enable committed meanwhile. Run by the service after the start on fresh data, they erased a plugin
 # a member had just installed with "enable" (200 enabled:true, then PLUGIN_DISABLED, plugin API 404).
 # The drill: a fresh volume, hermes-provision.service's exec started with the container, and the
-# member's Dashboard install (the reviewed rc6 commit, enable:true) the moment /login answers.
-F6_REF=$(sed -n 's/^target=//p' "$REPO/docs/agent-connect-rc6-update.sh")
+# member's Dashboard install (the reviewed rc7 commit, enable:true) the moment /login answers.
+F6_REF=$(sed -n 's/^target=//p' "$REPO/docs/agent-connect-rc7-update.sh")
 f6_install='import json,os,sys,time,urllib.error,urllib.request as u
 def call(path,body=None,cookie=None,timeout=60):
     h={"Content-Type":"application/json"}
@@ -359,8 +359,14 @@ check "B6 the defaults the volume lacked were set before the services (05-woow-f
   bash -c "podman logs $C 2>&1 | grep -q '^woow-provision --pre-start: set web.search_backend = ddgs'"
 b6_no_set() { ! grep -q ': set ' <<<"$b6_prov"; }
 check "B6 ... so woow-provision sets none after the start" b6_no_set
-other=$(in_c 'find /opt/data -path /opt/data/.woow-dotenv -prune -o \( ! -uid 1000 -o ! -gid 1000 \) -print' | head -5)
-check "B6 every file still belongs to 1000:1000 (only .woow-dotenv is root's)" test -z "$other"
+# Hermes 1.x: upstream stage2 (docker/stage2-hook.sh, UID_REMAP_MARKER) records the uid its walk re-owned
+# the volume to in /opt/data/.hermes-uid-remap, written by root as hermes:root 644. It is upstream's own
+# marker (absent on 0.23.6), so it is checked on its own: owned by uid 1000 and holding "1000".
+other=$(in_c 'find /opt/data \( -path /opt/data/.woow-dotenv -o -path /opt/data/.hermes-uid-remap \) -prune -o \( ! -uid 1000 -o ! -gid 1000 \) -print' | head -5)
+check "B6 every file still belongs to 1000:1000 (only .woow-dotenv is root's; upstream's uid-remap marker aside)" test -z "$other"
+# shellcheck disable=SC2016 # expanded by the container's sh
+b6_marker() { in_c 'f=/opt/data/.hermes-uid-remap; [ ! -e "$f" ] || { [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %u "$f")" = 1000 ] && [ "$(cat "$f")" = 1000 ]; }'; }
+check "B6 upstream's .hermes-uid-remap marker (if any) is a regular file of uid 1000 recording 1000" b6_marker
 check "B6 the stale /opt/data/ui-tui copy is gone" in_c 'test ! -e /opt/data/ui-tui'
 check "B6 the existing approvals.mode (manual) is kept" test "$(cfg approvals.mode)" = manual
 

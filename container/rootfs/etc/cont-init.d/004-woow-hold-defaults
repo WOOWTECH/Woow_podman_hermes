@@ -1,0 +1,183 @@
+#!/command/with-contenv bash
+# shellcheck shell=bash
+# Hermes 1.x phase 1: the default catalog plugins that are new in 1.x (google, qqbot, weixin) are not
+# installed automatically (owner decision 2027-01-02). The same file ships in the Podman image, the HA
+# add-on and the k3s chart.
+#
+# Upstream has no switch for "defaults only": security.allow_lazy_installs / HERMES_DISABLE_LAZY_INSTALLS
+# also stop the left-core migration (a member who used Gemini, QQ or WeChat on 0.23.6 would lose it),
+# every lazy dependency install and the dependencies of plugins a member installs. Instead, before
+# upstream's stage2 (01-hermes-setup: `hermes_cli.default_plugins ensure`) runs, this hook records the
+# held names in each home's `_default_plugins_installed`, the ledger the default-plugin installer reads
+# to give a plugin once per home. Upstream then treats them as already given and installs nothing.
+#
+# Per home (/opt/data and every /opt/data/profiles/<name> with a config.yaml) and per held name, nothing
+# is written when the name is already in either ledger, when the plugin is already there (a directory
+# or an install-metadata row), when plugins.enabled lists it, or when the home uses the feature
+# (upstream's own left_core_migration.feature_in_use; the default home also counts the container
+# environment): then upstream installs it as before and the member keeps the feature.
+# A new volume gets config.yaml seeded first, the way stage2's seed_one would (cli-config.yaml.example).
+#
+# Only that one key is written (upstream's write_config_key, the same call upstream's _record makes), as
+# the owner of the data directory; the mode of config.yaml is kept. plugins.enabled/disabled, security.* and .env are never
+# touched. Plugins already installed are left alone: `hermes plugins disable <name>` turns one off
+# without deleting its data. A member who wants one runs `hermes plugins install <name>`.
+# Known gap: a profile created while the container runs (`hermes profile create`, the dashboard) gets
+# the defaults from upstream's post-create ensure; this hook only sees it at the next start.
+#
+# Env: WOOW_HOLD_DEFAULT_PLUGINS (default "google qqbot weixin"; "off" = do nothing),
+#      WOOW_HOLD_DEFAULTS_DATA (default /opt/data; tests).
+# Stamp per home: .woow-default-hold-v1 (the held list it was done for); later starts skip that home.
+# Never stops the container: every error exits 0 without the stamp, so the next start tries again.
+names=${WOOW_HOLD_DEFAULT_PLUGINS-google qqbot weixin}
+if [[ $names == off ]]; then
+    echo "[woow-hold-defaults] WOOW_HOLD_DEFAULT_PLUGINS=off: nothing held"
+    exit 0
+fi
+data=${WOOW_HOLD_DEFAULTS_DATA:-/opt/data}
+# Run as the owner of the data directory, not root: reading and writing config.yaml through upstream
+# also creates the home skeleton, the writer's config.yaml.lock and a last-good copy under backups/,
+# and root-owned files there would stop the hermes runtime later. On a new volume that owner is the
+# image's hermes account; stage2's UID remap (usermod) then moves its files to HERMES_UID with the rest.
+run_as=()
+owner=$(stat -c %u:%g "$data" 2>/dev/null) || owner=''
+if [[ $(id -u) == 0 && -n $owner && ${owner%%:*} != 0 ]]; then
+    if command -v setpriv >/dev/null; then
+        run_as=(setpriv "--reuid=${owner%%:*}" "--regid=${owner#*:}" --clear-groups)
+    else
+        run_as=(/command/s6-applyuidgid -u "${owner%%:*}" -g "${owner#*:}" -G "${owner#*:}")
+    fi
+fi
+WOOW_HOLD_NAMES=$names WOOW_HOLD_DATA=$data HOME=$data "${run_as[@]}" "${WOOW_HOLD_DEFAULTS_PYTHON:-/opt/hermes/.venv/bin/python}" -I - <<'PY' \
+    || echo "[woow-hold-defaults] not done (see above); the next start tries again" >&2
+import os
+import re
+import shutil
+import stat
+import sys
+import types
+from pathlib import Path
+
+TAG = "[woow-hold-defaults]"
+STAMP = ".woow-default-hold-v1"
+INSTALL = Path("/opt/hermes")
+DATA = Path(os.environ["WOOW_HOLD_DATA"])
+names = sorted(set(re.split(r"[\s,]+", os.environ["WOOW_HOLD_NAMES"].strip())) - {""})
+if not names:
+    print(TAG, "no plugin names: nothing held")
+    sys.exit(0)
+bad = [n for n in names if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", n)]
+if bad:
+    print(TAG, "invalid plugin names:", ", ".join(bad), file=sys.stderr)
+    sys.exit(1)
+if not DATA.is_dir() or DATA.is_symlink():
+    print(TAG, f"{DATA} is not a directory: nothing held")
+    sys.exit(0)
+os.environ["HERMES_HOME"] = str(DATA)  # the launch home: feature_in_use counts the container env only for it
+sys.path.insert(0, str(INSTALL))
+from hermes_cli.config_backend import get_config_backend, read_config_doc, write_config_key  # noqa: E402
+from hermes_cli import default_plugins as dp  # noqa: E402
+from hermes_cli.left_core_migration import LEFT_CORE, feature_in_use  # noqa: E402
+
+if not get_config_backend().supports_file_tooling():
+    print(TAG, "config backend is not the local file: nothing held")
+    sys.exit(0)
+want = " ".join(names) + "\n"
+
+
+def seed(home):
+    """A new volume: config.yaml as stage2's seed_one would write it, owned like the data directory."""
+    src = INSTALL / "cli-config.yaml.example"
+    cfg = home / "config.yaml"
+    if not src.is_file():
+        raise RuntimeError(f"{src} is missing; cannot seed {cfg}")
+    st = home.stat()
+    tmp = home / ".config.yaml.woow-hold"
+    shutil.copyfile(src, tmp)
+    if os.geteuid() == 0:
+        os.chown(tmp, st.st_uid, st.st_gid)
+    os.chmod(tmp, 0o640)
+    try:
+        os.link(tmp, cfg)  # never over a config.yaml that appeared meanwhile
+    finally:
+        tmp.unlink()
+    print(TAG, f"{home}: seeded config.yaml from {src.name} (new volume)")
+
+
+def why(exc):
+    """Only our own messages: a YAML parser error quotes the offending line of config.yaml (keys, tokens)."""
+    return str(exc) if type(exc) is RuntimeError else type(exc).__name__
+
+
+def in_use(home, name):
+    rows = [row for row in LEFT_CORE if row.plugin == name]
+    try:
+        return any(feature_in_use(row, home, process_env=(home == DATA)) for row in rows)
+    except Exception as exc:  # cannot tell: do not take a feature away
+        print(TAG, f"{home}: could not check whether {name} is in use ({why(exc)}); not held", file=sys.stderr)
+        return True
+
+
+def hold(home):
+    cfg = home / "config.yaml"
+    mark = home / STAMP
+    if cfg.is_symlink() or mark.is_symlink():
+        print(TAG, f"{home}: config.yaml or the stamp is a symlink; skipped", file=sys.stderr)
+        return False
+    if mark.is_file() and mark.read_text() == want:
+        return True
+    doc = read_config_doc(cfg)
+    if not isinstance(doc, dict):
+        raise RuntimeError(f"{cfg} is not a mapping")
+    plugins = doc.get("plugins") if isinstance(doc.get("plugins"), dict) else {}
+    enabled = {str(n) for n in plugins.get("enabled") or []} if isinstance(plugins.get("enabled"), list) else set()
+    recorded = dp._recorded(home)
+    held, using, present = [], [], []
+    for name in names:
+        if name in recorded:
+            continue
+        if name in enabled or dp._installed_dir(home, types.SimpleNamespace(name=name)) is not None:
+            present.append(name)
+        elif in_use(home, name):
+            using.append(name)
+        else:
+            held.append(name)
+    if held:
+        st = cfg.stat()
+        own = dp._recorded(home, own_only=True)
+        try:
+            write_config_key(cfg, "_default_plugins_installed", sorted(own | set(held)))
+        finally:
+            if os.geteuid() == 0:
+                os.chown(cfg, st.st_uid, st.st_gid)
+            os.chmod(cfg, stat.S_IMODE(st.st_mode))
+        if not set(held) <= dp._recorded(home, own_only=True):
+            raise RuntimeError(f"{cfg}: the ledger did not take {', '.join(held)}")
+    st = cfg.stat()
+    mark.write_text(want)
+    if os.geteuid() == 0:
+        os.chown(mark, st.st_uid, st.st_gid)
+    os.chmod(mark, 0o644)
+    print(TAG, f"{home}: held {','.join(held) or '-'}; in use: {','.join(using) or '-'}; "
+          f"already there: {','.join(present) or '-'}")
+    return True
+
+
+failed = 0
+homes = [DATA]
+profiles = DATA / "profiles"
+if profiles.is_dir() and not profiles.is_symlink():
+    homes += sorted(p for p in profiles.iterdir()
+                    if p.is_dir() and not p.is_symlink() and (p / "config.yaml").is_file())
+for home in homes:
+    try:
+        if home == DATA and not (home / "config.yaml").exists() and not (home / "config.yaml").is_symlink():
+            seed(home)
+        if not hold(home):
+            failed += 1
+    except Exception as exc:
+        failed += 1
+        print(TAG, f"{home}: not done: {why(exc)}", file=sys.stderr)
+sys.exit(1 if failed else 0)
+PY
+exit 0

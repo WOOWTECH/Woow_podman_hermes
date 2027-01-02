@@ -11,6 +11,10 @@ import unittest
 
 
 class NativeLauncher(unittest.TestCase):
+    # Core the image under test is built on: the candidate is Hermes 1.1.2; the legacy negative control
+    # is the released woow1 image (0.23.6).
+    expected_version = "1.1.2"
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="paseo-launcher-")
         self.addCleanup(self.directory.cleanup)
@@ -28,7 +32,7 @@ class NativeLauncher(unittest.TestCase):
     def test_native_version_baseline(self):
         result = self.launch("--version")
         self.assertEqual(result.returncode, 0, "native version invocation failed")
-        self.assertIn("0.23.6", result.stdout + result.stderr)
+        self.assertIn(self.expected_version, result.stdout + result.stderr)
 
     def test_dashboard_help_baseline(self):
         self.assertEqual(self.launch("dashboard", "--help").returncode, 0,
@@ -54,6 +58,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy-negative-control", action="store_true")
     args = parser.parse_args()
+    if args.legacy_negative_control:
+        NativeLauncher.expected_version = "0.23.6"
     result = unittest.TextTestRunner(stream=io.StringIO()).run(
         unittest.defaultTestLoader.loadTestsFromTestCase(NativeLauncher))
     failures = sorted(test.id().rsplit(".", 1)[-1] for test, _ in result.failures)

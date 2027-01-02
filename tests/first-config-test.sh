@@ -41,8 +41,8 @@ check "--pre-start waits for the installer child to be gone before it takes the 
   test -n "$alive_line" -a "${alive_line:-0}" -lt "${lock_line:-0}"
 early_exit=$(grep -n 'exit 0$' "$PROV" | head -1)
 # shellcheck disable=SC2016 # the literal line of woow-provision
-check "--pre-start skips only when both stamps are there (tools/plugins and defaults)" \
-  grep -qx '  \[\[ -f \$POLICY_STAMP && -f \$DEFAULTS_STAMP \]\] && exit 0' <<<"${early_exit#*:}"
+check "--pre-start skips only when all stamps are there (tools/plugins, defaults and the 1.x defaults)" \
+  grep -qx '  \[\[ -f \$POLICY_STAMP && -f \$DEFAULTS_STAMP && -f \$DEFAULTS_1X_STAMP \]\] && exit 0' <<<"${early_exit#*:}"
 # shellcheck disable=SC2016 # the literal line of woow-provision
 stamp_line=$(grep -n '^  touch "\$DEFAULTS_STAMP"$' "$PROV" | cut -d: -f1)
 last_default=$(grep -n '^  set_default ' "$PROV" | tail -1 | cut -d: -f1)

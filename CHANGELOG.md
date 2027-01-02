@@ -4,6 +4,128 @@ All notable changes to the WoowTech Hermes Agent deployment package.
 
 ## [Unreleased]
 
+## [1.1.2-quadlet.1] - draft (local branch, not released)
+
+Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v1.1.2-woow1`.
+
+- **Hermes 1.1.2, phase 1 (base only, old interface kept).** The image is built on
+  `nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b1…` (commit `d8778557`) instead of v0.23.6. The dashboard
+  stays the legacy `hermes dashboard` on 9119; the 1.x Webapp is not switched on. Upstream marks that
+  dashboard deprecated with no removal version, so check `hermes dashboard --help` and `web/` before every
+  later base bump.
+- The hermes-agent 1.0.1 Dashboard backport (`upstream-1.0.1-dashboard.*`) is removed: v1.1.2 contains the
+  fix. `upstream-contract.py` follows the moved modules (`tools.mcp.auth.flows`, `list_interactive_entries`),
+  `scoped-prompt-gc.py` and `container/upstream.json` are re-pinned to the 1.1.2 files, and the build checks
+  the 1.x launcher shim line.
+- `woow-provision` writes the 1.x defaults once, only where `config.yaml` has no value (stamp
+  `.woow-defaults-1x-v1`; `--pre-start` also waits for it): `display.prompt_suggestions: false`,
+  `cron.proactive: false`, `goals.max_turns: 20`, `plugins.auto_apply: false` and `dashboard.sessions: legacy`
+  (1.1.2 reads an unset value as `gateway`). `config/golden-config.yaml` carries the same values;
+  `tests/smoke.sh` A9 warns when sessions is not legacy.
+- `scripts/upgrade.sh`: after an automatic rollback it waits (bounded, `HERMES_ROLLBACK_PROVISION_WAIT_S`,
+  default 1020 s) until `hermes-provision.service` is active or failed before the quick smoke, so a healthy
+  rollback is no longer reported as "unhealthy too". Three new shim tests in `tests/install-flags.sh`.
+- **1.x default plugins held (phase 1, owner decision 2027-01-02).** Hermes 1.x installs and enables the
+  catalog plugins `google`, `qqbot` and `weixin` on the first start (`hermes-mobile-app-connector` has been
+  a default since 0.23.6 and is unchanged). New boot hook `cont-init.d/004-woow-hold-defaults` runs before
+  upstream's stage2 (`01-hermes-setup`) and records the three in each home's `_default_plugins_installed`
+  (upstream's `write_config_key`, one key; owner and mode kept; a new volume gets `config.yaml` seeded from
+  `cli-config.yaml.example` first, as stage2 would), so the default-plugin pass skips them. Not for a home
+  that uses the feature (upstream's `left_core_migration.feature_in_use`: a Gemini provider, QQ or WeChat
+  credentials), that already has the plugin, or that lists it in `plugins.enabled`: those follow upstream.
+  Upstream's only switch (`security.allow_lazy_installs` / `HERMES_DISABLE_LAZY_INSTALLS`) would also stop
+  that migration and every lazy dependency install, so it is not used. Installed plugins are not disabled
+  (`hermes plugins disable <name>` keeps the data); `WOOW_HOLD_DEFAULT_PLUGINS=off` follows upstream.
+  Known gap: a profile created while the container runs still gets them from upstream's post-create pass.
+  Tests: `tests/test-hold-defaults.py` (in the candidate image, no network; image CI step `hold_defaults`),
+  and `tests/upgrade-image.py` now also checks on the candidate that `plugins.enabled` is exactly the
+  member's, the three are recorded but not installed, and no install ledger gained a row. The Containerfile
+  checks the hook runs before `01-hermes-setup`. The hook is one file shared with the Home Assistant add-on
+  and the k3s chart (sha256 `2457915961e3cbf3677bc9fbf082a7e8ecdf0dd1f7a463d890415a150a58e039`); on an error
+  it logs only the exception type, never a line of `config.yaml`.
+- **`scripts/upgrade.sh`: no automatic rollback from 0.x to 1.x (owner decision 2027-01-02).** When the
+  installed agent is Hermes 0.x (running image name, else its version label, else the unit's `Image=`; an
+  unreadable version counts as 0.x) and the target is 1.x, a failed upgrade stops the agent, puts the
+  previous units back without starting them, prints
+  `scripts/restore.sh --archive <pre-upgrade backup> --confirm-restore hermes` and exits 3. `--no-backup`
+  is refused for such an upgrade (exit 2, nothing changed). Failures within 0.x or within 1.x roll back
+  automatically as before (exit 1). `--help` lists the exit codes; new `tests/upgrade-cross-line.sh`
+  (shims, in `repo-checks.yml`); `tests/install-flags.sh` and `tests/package-dir.sh` give their fixtures a
+  1.x unit.
+- ddgs pin moves to 9.16.1 (the version the 1.1.2 base ships; primp unchanged), click 8.5.1, lxml 6.2.1.
+- **Security: PyAV 18.1.1 -> 19.1.0, so its bundled FFmpeg libraries move from 8.1.3 to 9.1** (same change
+  as the HA add-on 0.1.25 draft, `6388f41`). The 1.1.2 base brings PyAV 18.1.1 for local speech-to-text
+  (faster-whisper, the `stt` provider `local`, used when no provider is set and Hermes is not signed in to
+  Nous); its FFmpeg 8.1.3 has 15 Critical/High vulnerabilities fixed in 9.1 (found by the HA Store upgrade
+  check on the same base: CVE-2026-135736 and CVE-2026-135743 Critical, 13 High). Voice messages are decoded
+  with it. `container/deps/av.txt` pins the wheel by hash; the ddgs RUN installs it into the venv, removes
+  the 18.1.1 copy unpacked in upstream's uv cache (`/opt/hermes/uv-cache`, about 131 MiB) and proves one
+  PyAV and one libavcodec are left. 19.1.0, not 19.2.0: the base's uv policy refuses packages younger than
+  three days. `container/patches/faster-whisper-av19.py` (vendored byte-for-byte from the add-on) applies
+  faster-whisper's merged, unreleased fix #1495 (PyAV 19 dropped `metadata_errors`), and the build decodes
+  an Opus sample through `faster_whisper.audio.decode_audio`. New `tests/test-faster-whisper-av19.py`
+  (repo-checks) covers the script; `tests/test-deps-pin.py` checks the Containerfile steps. Both go away
+  when the Hermes base ships them. The `ffmpeg`/`ffprobe` commands (upstream's static 9.0.1, the same file as in the
+  0.23.6 images) are not changed by this.
+- Tests: `tests/image-test.sh` B6 accepts upstream 1.x's own `/opt/data/.hermes-uid-remap` marker
+  (written by root as `hermes:root 644` by `docker/stage2-hook.sh`) and checks it separately (regular file,
+  uid 1000, records 1000) instead of failing the "every file is 1000:1000" check. Image CI builds and tests
+  `v1.1.2-woow1`.
+- Image CI upgrade rehearsal (`tests/upgrade-image.py`): without the hold above, the Hermes 1.x first start
+  installs its new default plugins (google, qqbot, weixin), records them in `_default_plugins_installed` and
+  `plugins/.install-metadata.json`, and its plugin admission (`hermes_cli/plugins_admission.py`) rewrites
+  `plugins.enabled`/`plugins.disabled` sorted. The member's disabled plugins stay disabled (only the order
+  changes), so nothing is restored; verify now compares the ledger by rows (member rows unchanged, new rows
+  only for recorded default installs) and the plugin lists by meaning (same disabled set, none of them
+  enabled, the member's enable kept, extra enables only recorded defaults). New
+  `tests/test-upgrade-image-ledger.py` (no image) runs that verify against synthetic homes: the 1.x change
+  passes, a dropped or flipped choice and a rewritten member row fail; the previous verify fails on it.
+- Data: the first 1.x start migrates `config.yaml` (56 to 61) and `state.db` (34 to 35); rolling back to
+  woow6 across that change needs the pre-upgrade backup `scripts/upgrade.sh` takes (`scripts/restore.sh`), not
+  the migrated volume; do not use `--no-backup` for this upgrade.
+  Rehearsed on synthetic data with image `v0.23.6-woow2` (upstream 0.23.6 `a6d60eda`, the same core as
+  woow6, whose image was no longer available) against `v1.1.2-woow1`. Two start-up steps added after woow2
+  that can touch `config.yaml` were not exercised in this rehearsal: the pre-start provisioning
+  (`cont-init.d/05-woow-first-config`, `woow-provision --pre-start`, since woow5) and the woow5
+  `cont-init.d/03-woow-dotenv` change (removing cleared keys, including OpenRouter's value in the model routes):
+  - Units-only rollback (the old image on the migrated volume; what `upgrade.sh` did on failure before the
+    0.x -> 1.x change above, and no longer does across 0.x -> 1.x) boots and
+    stays healthy; sessions written before and after the upgrade are readable, new writes work, the old
+    Dashboard cookie still works, and starting 1.1.2 again afterwards is fine. It is not a return to the
+    0.23.6 data, though: `state.db` stays at schema 35 (two new tables, two new `sessions` columns),
+    `config.yaml` stays at 61 with the 1.x keys (`dashboard`, `goals`, `voice`), and the default plugins 1.x
+    enabled (google, qqbot, weixin; rehearsed before the hold above) stay enabled. Treat it as a way to get the agent back up, not as the
+    rollback.
+  - The rollback is `scripts/restore.sh --archive <pre-upgrade backup> --confirm-restore hermes`: after it,
+    0.23.6 runs on schema 34 / config 56 with the same sessions, settings and plugin lists as before the
+    upgrade; anything written under 1.1.2 is gone.
+
+- Agent Connect **rc7** (plugin `0.1.5-rc.7`, local candidate, not tagged): since 2026-12-31 `npm audit`
+  lists four high-severity `ws` DoS advisories for 8.23.0, so the rc6 recipe stopped at its audit gate
+  (`AUDIT_FINDINGS`) and rc6 could not be installed on an existing profile. The rc6 recipes are replaced by
+  `docs/agent-connect-rc7-update.sh` and `docs/agent-connect-rc7-rollback.sh` (runtime
+  `0.11.2-r6-5f7513d7a894`, ws 8.23.4; same steps, shallow fix and named refusals; works from rc.4/rc.5/rc.6;
+  r5/r4/r3/r2 retained), the guide is `docs/agent-connect-rc7.md`, and the pin check is
+  `tests/test-rc7-pin.py` (pending state: the reviewed candidate, `TODO(rc.7-tag)` and the PENDING notice;
+  new `--plugin-source <clone>` reads the pinned files from a local plugin clone). Image CI
+  (`tests/paseo-runtime-image.py`, `tests/image-test.sh` F6) and the shallow recipe test follow the rc7
+  recipe. Host files are unchanged. The candidate commit must be on GitHub (plugin PR) before image CI can
+  fetch it.
+- Agent Connect recipes (`docs/agent-connect-rc6-update.sh`, `docs/agent-connect-rc5-update.sh`,
+  `docs/agent-connect-rc6-rollback.sh`): `hermes plugins install` leaves a shallow (depth-1) plugin
+  checkout. When the clone's branch tip already was the target commit, the fetch added no history and the
+  fast-forward check failed, so the update stopped with exit 1 and **no message** (r52 rehearsal,
+  woow6 + rc.4). The recipes now fetch the full history first when the checkout is shallow (only `.git`
+  changes; HEAD and tracked files stay), and every git refusal names its reason before anything is
+  staged or stopped: `UNSHALLOW_FAILED`, `FETCH_FAILED`, `NOT_A_FAST_FORWARD` (update) and
+  `UNSHALLOW_FAILED`, `NOT_AN_ANCESTOR` (rollback). The two later gates that also exited without a word
+  now name themselves too: `PREPARE_FAILED` and `AUDIT_FINDINGS` (update; the old daemon keeps running; `npm audit`
+  itself exits non-zero on findings, which used to end the recipe on that line) and
+  `STAGE_NOT_COMPLETE` (rollback of an update that never finished). The rc6 pin and runtime hashes are unchanged.
+- Tests: `tests/agent-connect-recipe-shallow.sh` runs the real recipes against a local file:// plugin
+  origin with exactly that shallow checkout (plus full-clone, diverged and unreachable-origin cases) and
+  is a `repo-checks` step.
+
 ## [0.23.6-quadlet.5] - 2026-12-29
 
 Follows `v0.23.6-quadlet.4` / `v0.23.6-woow5` (published 2026-12-28); proposes package

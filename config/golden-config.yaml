@@ -197,6 +197,7 @@ auxiliary:
     timeout: 600
     extra_body: {}
 display:
+  prompt_suggestions: false  # 1.x default true (one extra model request per reply)
   tool_progress: all
   long_running_notifications: true
   busy_ack_detail: true
@@ -242,6 +243,7 @@ display:
     - cwd
   copy_shortcut: auto
 dashboard:
+  sessions: legacy  # 1.x reads unset as gateway; pin the 0.23.6 behaviour
   theme: default
   show_token_analytics: false
   oauth:
@@ -413,6 +415,7 @@ security:
   acked_advisories: []
   allow_lazy_installs: true
 cron:
+  proactive: false  # 1.x default true (Hermes proposes jobs on its own)
   wrap_response: true
   max_parallel_jobs: null
 kanban:
@@ -678,3 +681,5 @@ platforms:
           model: openai/gpt-4o-mini
           base_url: https://openrouter.ai/api/v1
           api_key: __OPENROUTER_API_KEY__
+plugins:
+  auto_apply: false  # 1.x default true (unattended plugin updates bypass our pins)

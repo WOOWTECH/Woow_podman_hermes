@@ -3,9 +3,8 @@
 # before a build gets that far:
 #   - container/patches/scoped-prompt-gc.py accepts the upstream session module (its reviewed source
 #     hash) and its output passes its own --check
-#   - container/patches/upstream-1.0.1-dashboard.py: --check refuses the unpatched source, the
-#     patch applies to the reviewed source hashes, its output passes --check, and a changed source is
-#     refused without writing either file
+#   - every file pinned in container/upstream.json source_sha256 (including the two Dashboard files,
+#     which v1.1.2 ships with the 1.0.1 fix; the old backport script is gone) has its reviewed hash
 #   - the upstream contracts that replaced the dropped iss-callback / iss-permissive patches and the
 #     approval patch are still there (the same anchors upstream-contract.py and the Containerfile
 #     build proof rely on)
@@ -32,7 +31,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 files=(persistence/sqlite/conversation/_store/sessions.py hermes_cli/web_routers/mcp.py
-  tools/mcp/oauth.py tools/mcp/dashboard_oauth.py approval/gate.py
+  tools/mcp/auth/flows.py approval/gate.py
   hermes_cli/web_server.py hermes_cli/plugins_cmd.py docker/hermes-exec-shim.sh docker/s6-rc.d/dashboard/run
   hermes_cli/dashboard_auth/middleware.py hermes_cli/web_git.py)
 for f in "${files[@]}"; do
@@ -59,34 +58,7 @@ else
   fails=$((fails + 1))
 fi
 
-# upstream-1.0.1-dashboard.py on copies of the two upstream modules.
-FIX="$REPO/container/patches/upstream-1.0.1-dashboard.py"
-FIXW="$WORK/dashboard-fix"
-mkdir -p "$FIXW/hermes_cli/dashboard_auth"
-cp "$WORK/hermes_cli/web_git.py" "$FIXW/hermes_cli/web_git.py"
-cp "$WORK/hermes_cli/dashboard_auth/middleware.py" "$FIXW/hermes_cli/dashboard_auth/middleware.py"
-if ! python3 "$FIX" --directory "$FIXW" --check >/dev/null 2>&1 \
-  && python3 "$FIX" --directory "$FIXW" >/dev/null \
-  && python3 "$FIX" --directory "$FIXW" --check >/dev/null \
-  && python3 "$FIX" --directory "$FIXW" >/dev/null; then
-  echo "ok   upstream-1.0.1-dashboard.py applies to upstream $TAG, verifies, and is idempotent"
-else
-  echo "FAIL upstream-1.0.1-dashboard.py does not accept upstream $TAG: review the new modules and update its pins"
-  fails=$((fails + 1))
-fi
-cp "$WORK/hermes_cli/web_git.py" "$FIXW/hermes_cli/web_git.py"
-cp "$WORK/hermes_cli/dashboard_auth/middleware.py" "$FIXW/hermes_cli/dashboard_auth/middleware.py"
-printf '\n# drift\n' >>"$FIXW/hermes_cli/web_git.py"
-before=$(sha256sum "$FIXW/hermes_cli/dashboard_auth/middleware.py")
-if python3 "$FIX" --directory "$FIXW" >/dev/null 2>&1; then
-  echo "FAIL upstream-1.0.1-dashboard.py accepted a changed source"
-  fails=$((fails + 1))
-elif [[ $(sha256sum "$FIXW/hermes_cli/dashboard_auth/middleware.py") != "$before" ]]; then
-  echo "FAIL upstream-1.0.1-dashboard.py wrote one file before refusing the other"
-  fails=$((fails + 1))
-else
-  echo "ok   upstream-1.0.1-dashboard.py refuses a changed source and writes nothing"
-fi
+# v1.1.2-quadlet.1: upstream-1.0.1-dashboard.py is gone (Hermes v1.1.2 already contains that fix).
 
 # anchor <file> <fixed string> <what>
 anchor() {
@@ -98,12 +70,13 @@ anchor() {
   fi
 }
 anchor hermes_cli/web_routers/mcp.py 'iss: Optional[str] = None' "the dashboard OAuth callback still takes the RFC 9207 iss"
-anchor tools/mcp/oauth.py '_authorization_code_result(*await dashboard_flow.wait_for_callback())' "the MCP OAuth flow still hands iss to the SDK"
+anchor tools/mcp/auth/flows.py '_authorization_code_result(*await dashboard_flow.wait_for_callback())' "the MCP OAuth flow still hands iss to the SDK"
 anchor approval/gate.py 'def _presence(' "the approval gate still routes through _presence"
 anchor approval/gate.py '_NOTIFIER_BLIND_APPROVAL_PLATFORMS' "unattended platforms still get the deny path"
 anchor hermes_cli/web_server.py 'def _require_token(request: Request) -> None:' "the Paseo adapter's auth guard (web_server._require_token) is still there"
 anchor hermes_cli/plugins_cmd.py '_get_disabled_set = ' "the Paseo adapter's plugin enable/disable sets are still there"
 anchor docker/hermes-exec-shim.sh 'REAL=/opt/hermes/.venv/bin/hermes' "the privilege-drop shim still execs the venv entry point the Paseo wrapper replaces"
-anchor docker/s6-rc.d/dashboard/run 's6-setuidgid hermes hermes dashboard' "the dashboard still runs as an s6 service through the hermes entry point"
+# shellcheck disable=SC2016 # the literal upstream line
+anchor docker/s6-rc.d/dashboard/run 'exec /command/s6-setuidgid hermes /usr/bin/env PATH="$hermes_path"' "the dashboard still runs as an s6 service through the hermes entry point (1.x: via env PATH)"
 
 ((fails == 0))

@@ -1,8 +1,8 @@
 # Woow Hermes Agent image - replaces deploy.sh's in-container mutations with build steps.
 #
 #   podman build --format=docker --target slim \
-#     --build-arg WOOW_IMAGE_VERSION=v0.23.6-woow6 \
-#     -t localhost/woow-hermes-agent:v0.23.6-woow6 -f container/Containerfile container/
+#     --build-arg WOOW_IMAGE_VERSION=v1.1.2-woow1 \
+#     -t localhost/woow-hermes-agent:v1.1.2-woow1 -f container/Containerfile container/
 #
 # Targets
 #   slim (default)  upstream image + exactly what deploy.sh did to the running container. Parity with
@@ -18,7 +18,7 @@
 # minus what only exists there (nginx/ingress, the Supervisor token boundary). The patches and the
 # Paseo host adapter it shares with that add-on are listed with their source hashes in
 # patches/PROVENANCE and vendor/paseo/PROVENANCE.json.
-ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312
 
 FROM ${HERMES_BASE} AS slim
 USER root
@@ -45,6 +45,11 @@ RUN test "$(uname -m)" = x86_64 \
 # deps/check-deps.py fails the build when any of them, or a requirement, differs from deps/.
 # No uv cache: it was left in /root/.cache/uv, where nothing reads it. Same as the HA add-on 0.1.23.
 # The base no longer puts uv on PATH; its package manager names the launcher it ships.
+# PyAV 19.1.0 (bundled FFmpeg 9.1) replaces the base's av 18.1.1 (bundled FFmpeg 8.1.3, 15 Critical/High
+# CVEs fixed in 9.1), pinned in deps/av.txt, as the HA add-on does (6388f41). uv replaces it in the venv
+# and `uv cache clean` drops the copy unpacked in upstream's uv cache; the check proves one av and one
+# libavcodec are left under /opt/hermes (a scanner reads both places). patches/faster-whisper-av19.py keeps
+# local speech-to-text working on it. The ffmpeg/ffprobe commands (upstream's static 9.0.1) are not changed.
 COPY deps/ /tmp/woow-deps/
 RUN SITE="$(/opt/hermes/.venv/bin/python3 -c 'import site; print(site.getsitepackages()[0])')" \
  && UV="$(/opt/hermes/.venv/bin/python3 -c 'from pm import uv_launcher; print(uv_launcher("uv"))')" \
@@ -52,6 +57,10 @@ RUN SITE="$(/opt/hermes/.venv/bin/python3 -c 'import site; print(site.getsitepac
       --target="$SITE" -r /tmp/woow-deps/ddgs.txt \
  && /opt/hermes/.venv/bin/python3 -I /tmp/woow-deps/check-deps.py --forbid /root/.cache/uv \
  && /opt/hermes/.venv/bin/python3 -c 'from ddgs import DDGS' \
+ && "$UV" pip install --no-cache --no-deps --require-hashes --python /opt/hermes/.venv/bin/python3 -r /tmp/woow-deps/av.txt \
+ && /opt/hermes/.venv/bin/python3 -I -c 'import importlib.metadata as m, av; v = [d.version for d in m.distributions() if d.metadata["Name"].lower() == "av"]; assert v == ["19.1.0"] and av.ffmpeg_version_info == "9.1", (v, av.ffmpeg_version_info)' \
+ && "$UV" cache clean av --cache-dir /opt/hermes/uv-cache \
+ && test "$(find /opt/hermes -name 'libavcodec*.so*' | wc -l)" = 1 \
  && rm -rf /tmp/woow-deps
 
 # deploy.sh step 4b: OfficeCLI. It used to be downloaded into the data volume; now it is a pinned,
@@ -80,7 +89,9 @@ RUN python3 -c 'import pm; pm.ensure("pnpm"); problems = pm.activate(); assert n
 # reviewed source hash does not match, so a base bump that moves the code fails the build.
 #   upstream-contract.py  exercises the native login/OAuth state+issuer and approval contracts
 #   scoped-prompt-gc.py   deleting a session reclaims only the prompts that session referenced
-#   upstream-1.0.1-dashboard.py  the upstream hermes-agent 1.0.1 security fix (Dashboard), backported
+#   faster-whisper-av19.py faster-whisper 1.2.1 on PyAV 19 (deps/av.txt); the build then decodes an Opus
+#                         sample through faster_whisper, the local speech-to-text path
+#   (upstream-1.0.1-dashboard.py was removed in v1.1.2-quadlet.1: Hermes v1.1.2 contains that fix)
 COPY patches/ /tmp/woow-patches/
 COPY upstream.json /opt/woow/upstream.json
 COPY patches/upstream-version.py /opt/woow/verify-upstream.py
@@ -88,8 +99,11 @@ RUN python3 /opt/woow/verify-upstream.py \
  && python3 /tmp/woow-patches/upstream-contract.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py \
  && python3 /tmp/woow-patches/scoped-prompt-gc.py --check \
- && python3 /tmp/woow-patches/upstream-1.0.1-dashboard.py \
- && python3 /tmp/woow-patches/upstream-1.0.1-dashboard.py --check \
+ && /opt/hermes/.venv/bin/python3 -I /tmp/woow-patches/faster-whisper-av19.py \
+ && /opt/hermes/.venv/bin/python3 -I /tmp/woow-patches/faster-whisper-av19.py --check \
+ && ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=440:duration=2 -c:a libopus /tmp/woow-stt.ogg \
+ && /opt/hermes/.venv/bin/python3 -I -c 'from faster_whisper.audio import decode_audio; n = len(decode_audio("/tmp/woow-stt.ogg")); assert 31000 < n < 33000, n' \
+ && rm -f /tmp/woow-stt.ogg \
  && rm -rf /opt/hermes/__pycache__ \
  && find /opt/hermes/hermes_cli /opt/hermes/tools /opt/hermes/persistence /opt/hermes/approval -type d -name __pycache__ -prune -exec rm -rf {} + \
  && rm -rf /tmp/woow-patches
@@ -105,6 +119,9 @@ RUN git clone --filter=blob:none https://github.com/obra/superpowers.git /tmp/sp
 # application tree root-owned and world-readable on purpose, and the TUI runs from it as any UID.
 
 # Provisioning that must touch the data volume, shipped as image files:
+#   /etc/cont-init.d/004-woow-hold-defaults boot, before stage2 (01-hermes-setup): the 1.x default
+#                                        plugins google/qqbot/weixin are recorded as given, so the
+#                                        default-plugin pass does not install them (phase 1)
 #   /etc/cont-init.d/020-woow-provision  boot: cache reset on image change, skills seed
 #   /etc/cont-init.d/03-woow-dotenv      boot: provider keys merged into /opt/data/.env
 #   /usr/local/bin/woow-provision        post-start (hermes-provision.service): tools/plugins once,
@@ -114,7 +131,7 @@ RUN git clone --filter=blob:none https://github.com/obra/superpowers.git /tmp/sp
 #   /etc/cont-init.d/05-woow-first-config first boot: woow-provision --pre-start, before the dashboard
 COPY rootfs/ /
 COPY fix-model-routes.py /opt/woow/fix-model-routes.py
-RUN chmod 0755 /etc/cont-init.d/020-woow-provision /etc/cont-init.d/03-woow-dotenv \
+RUN chmod 0755 /etc/cont-init.d/004-woow-hold-defaults /etc/cont-init.d/020-woow-provision /etc/cont-init.d/03-woow-dotenv \
                /etc/cont-init.d/04-woow-paseo-origin /etc/cont-init.d/05-woow-first-config \
                /usr/local/bin/woow-provision
 
@@ -178,7 +195,7 @@ RUN command -v tmux officecli \
  && grep -q 'Bundled interpreter missing' /opt/hermes/libexec/hermes \
  && cmp /opt/hermes/bin/hermes /opt/hermes/docker/hermes-exec-shim.sh \
  && grep -qx 'REAL=/opt/hermes/.venv/bin/hermes' /opt/hermes/bin/hermes \
- && grep -qF 'exec "$S6_SUID" hermes "$REAL" "$@"' /opt/hermes/bin/hermes \
+ && grep -qF 'exec "$S6_SUID" hermes /usr/bin/env PATH="$hermes_path" "$REAL" "$@"' /opt/hermes/bin/hermes \
  && test "$(PATH=/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/bin:/bin command -v hermes)" = /opt/hermes/bin/hermes \
  && /bin/sh -n /opt/hermes/.venv/bin/hermes \
  && mkdir -m 1777 -p /tmp/woow-proof \
@@ -188,9 +205,12 @@ RUN command -v tmux officecli \
  && rm -rf /tmp/woow-proof \
  && test -x /opt/woow/paseo_origin.py && test -x /etc/cont-init.d/04-woow-paseo-origin \
  && test -x /etc/cont-init.d/05-woow-first-config && test -x /usr/local/bin/woow-provision \
+ && test -x /etc/cont-init.d/004-woow-hold-defaults && bash -n /etc/cont-init.d/004-woow-hold-defaults \
+ && test "$(ls /etc/cont-init.d | LC_ALL=C sort | grep -n -e '^004-woow-hold-defaults$' -e '^01-hermes-setup$' | cut -d: -f2 | tr '\n' ' ')" = '004-woow-hold-defaults 01-hermes-setup ' \
  && test "$(printf 'https://hermes.example.com/' | python3 -I /opt/woow/paseo_origin.py)" = https://hermes.example.com \
  && node -e 'const [a,b,c]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=19)?0:1)' \
  && /opt/hermes/.venv/bin/python3 -c 'from ddgs import DDGS' \
+ && /opt/hermes/.venv/bin/python3 -I -c 'import av; assert av.ffmpeg_version_info == "9.1", av.ffmpeg_version_info' \
  && test ! -e /usr/local/bin/helm && test ! -e /usr/local/bin/argocd \
  && grep -q 'iss: Optional\[str\] = None' /opt/hermes/hermes_cli/web_routers/mcp.py \
  && ! grep -rq 'iss mismatch tolerated' /opt/hermes/.venv/lib/python*/site-packages/mcp/client/auth/ \
