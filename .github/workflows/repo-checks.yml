@@ -44,6 +44,7 @@ jobs:
           python3 tests/test-config-contract.py
           python3 tests/test-upstream-lock.py
           python3 tests/test-deps-pin.py
+          python3 -I -B tests/test-faster-whisper-av19.py
 
       - name: Paseo host adapter pins and packaging, origin validation (boot hook and install.sh agree)
         env:

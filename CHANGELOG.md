@@ -53,6 +53,20 @@ Proposed package `v1.1.2-quadlet.1` / local image `localhost/woow-hermes-agent:v
   (shims, in `repo-checks.yml`); `tests/install-flags.sh` and `tests/package-dir.sh` give their fixtures a
   1.x unit.
 - ddgs pin moves to 9.16.1 (the version the 1.1.2 base ships; primp unchanged), click 8.5.1, lxml 6.2.1.
+- **Security: PyAV 18.1.1 -> 19.1.0, so its bundled FFmpeg libraries move from 8.1.3 to 9.1** (same change
+  as the HA add-on 0.1.25 draft, `6388f41`). The 1.1.2 base brings PyAV 18.1.1 for local speech-to-text
+  (faster-whisper, the `stt` provider `local`, used when no provider is set and Hermes is not signed in to
+  Nous); its FFmpeg 8.1.3 has 15 Critical/High vulnerabilities fixed in 9.1 (found by the HA Store upgrade
+  check on the same base: CVE-2026-135736 and CVE-2026-135743 Critical, 13 High). Voice messages are decoded
+  with it. `container/deps/av.txt` pins the wheel by hash; the ddgs RUN installs it into the venv, removes
+  the 18.1.1 copy unpacked in upstream's uv cache (`/opt/hermes/uv-cache`, about 131 MiB) and proves one
+  PyAV and one libavcodec are left. 19.1.0, not 19.2.0: the base's uv policy refuses packages younger than
+  three days. `container/patches/faster-whisper-av19.py` (vendored byte-for-byte from the add-on) applies
+  faster-whisper's merged, unreleased fix #1495 (PyAV 19 dropped `metadata_errors`), and the build decodes
+  an Opus sample through `faster_whisper.audio.decode_audio`. New `tests/test-faster-whisper-av19.py`
+  (repo-checks) covers the script; `tests/test-deps-pin.py` checks the Containerfile steps. Both go away
+  when the Hermes base ships them. The `ffmpeg`/`ffprobe` commands (upstream's static 9.0.1, the same file as in the
+  0.23.6 images) are not changed by this.
 - Tests: `tests/image-test.sh` B6 accepts upstream 1.x's own `/opt/data/.hermes-uid-remap` marker
   (written by root as `hermes:root 644` by `docker/stage2-hook.sh`) and checks it separately (regular file,
   uid 1000, records 1000) instead of failing the "every file is 1000:1000" check. Image CI builds and tests

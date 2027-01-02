@@ -43,6 +43,25 @@ slim = flat.split("FROM slim AS full", 1)[0]
 proofs = slim.split("# Build-time proof of every deploy.sh step", 1)[1]
 assert "&& test ! -e /root/.cache/uv " in proofs, "the last build proof must refuse a uv cache"
 
+# 1b. PyAV 19.1.0 (bundled FFmpeg 9.1; the base's 18.1.1 bundles 8.1.3): installed from deps/av.txt into
+# the venv in the same RUN, hashed, no resolution, no cache; the old copy in upstream's uv cache is dropped;
+# one av 19.1.0 with FFmpeg 9.1 and one libavcodec must be left. faster-whisper is patched for PyAV 19 and
+# an Opus sample is decoded through it afterwards.
+for piece in ('"$UV" pip install --no-cache --no-deps --require-hashes --python /opt/hermes/.venv/bin/python3 -r /tmp/woow-deps/av.txt',
+              'assert v == ["19.1.0"] and av.ffmpeg_version_info == "9.1"',
+              '"$UV" cache clean av --cache-dir /opt/hermes/uv-cache',
+              "test \"$(find /opt/hermes -name 'libavcodec*.so*' | wc -l)\" = 1"):
+    assert piece in after, ("the ddgs RUN must install and check PyAV", piece)
+assert after.index("av.txt") < after.index("cache clean av") < after.index("libavcodec"), after
+assert "av==" not in DOCKERFILE, "pin av in deps/av.txt only"
+patches_run = re.sub(r"[ \t]+", " ", flat.split("COPY patches/ /tmp/woow-patches/", 1)[1].split("\n# deploy.sh step 7", 1)[0])
+fw = "/opt/hermes/.venv/bin/python3 -I /tmp/woow-patches/faster-whisper-av19.py"
+assert f"{fw} && " in patches_run and f"{fw} --check" in patches_run, "faster-whisper must be patched and checked"
+assert patches_run.index(f"{fw} --check") < patches_run.index("decode_audio(\"/tmp/woow-stt.ogg\")"), \
+    "the Opus decode through faster_whisper must run after the patch"
+assert "-c:a libopus /tmp/woow-stt.ogg" in patches_run and "rm -f /tmp/woow-stt.ogg" in patches_run
+assert 'av.ffmpeg_version_info == "9.1"' in proofs, "the last build proof must name FFmpeg 9.1 in PyAV"
+
 # 2. Pin files.
 HASHED = re.compile(r"^[a-z0-9-]+==[0-9][0-9a-z.]* --hash=sha256:[0-9a-f]{64}$")
 PLAIN = re.compile(r"^[a-z0-9-]+==[0-9][0-9a-z.]*$")
@@ -53,6 +72,9 @@ def pins(path):
 
 
 installed, base = pins(DEPS / "ddgs.txt"), pins(DEPS / "ddgs-base.txt")
+assert pins(DEPS / "av.txt") == [
+    "av==19.1.0 --hash=sha256:11b038fd6a842030fb7d2bc9bb43c1fe3fe57009f98fe7c9ac9a5c26e1c4c190"], \
+    "av.txt: one hashed av 19.1.0 line (the HA add-on pin; a change is an FFmpeg upgrade, re-check the patch)"
 assert installed and all(HASHED.match(line) for line in installed), installed
 assert base and all(PLAIN.match(line) for line in base), base
 names = {line.split("==")[0] for line in installed}
@@ -122,5 +144,5 @@ assert "python3 tests/test-deps-pin.py" in REPO_CHECKS
 assert re.search(r"python3 tests/test-deps-image\.py localhost/woow-hermes-agent:v1\.1\.2-woow\d+\n", IMAGE_CI), \
     "image-ci must run tests/test-deps-image.py on the candidate"
 
-print(f"deps pin: ok ({', '.join(installed_line.split(' ')[0] for installed_line in installed)} hashed; "
+print(f"deps pin: ok ({', '.join(installed_line.split(' ')[0] for installed_line in installed)}, av==19.1.0 hashed; "
       f"{', '.join(base)} from the base; check-deps catches {len(cases) + 2} kinds of drift)")

@@ -100,6 +100,15 @@ Hermes v0.23.6 adaptations (Podman-owned, 2026-12-20):
   immutable /etc/hermes/image-provenance.json and runtime version_info to container/upstream.json.
 0f2a4353c8ccc31d2f96f488760b528ca07fd828a6baa03234b411900b638053  hermes/patches/upstream-version.py -> container/patches/upstream-version.py (Podman-owned)
 
+PyAV 19 (v1.1.2-quadlet.1, 2027-01-02): vendored byte-for-byte from
+https://github.com/WOOWTECH/Woow_ha_hermes_add_on @ 6388f41834de1f14ed0a80aff39923598da50f2a
+(HA add-on 0.1.25 draft, branch phase1/hermes-1.1.2, not pushed when vendored; the HA docstring's
+"0.1.25" and "Store upgrade check" name the add-on release where the 15 FFmpeg 8.1.3 CVEs were found,
+the same v1.1.2 base as here). It applies SYSTRAN/faster-whisper#1495 (2ce7f9d, merged, unreleased).
+7b697afd0e1a00001e28a1b8a8884d44f20920afefd6cbdef4595eca61c56f2f  hermes/patches/faster-whisper-av19.py -> container/patches/faster-whisper-av19.py
+container/deps/av.txt pins the same wheel as the add-on's hermes/deps/av.txt (comment adapted).
+tests/test-faster-whisper-av19.py is Podman-owned (the add-on checks the patch only in its image build).
+
 Browser adaptation: v0.23.6 removes agent-browser; the Containerfile verifies upstream's baked
 Chromium executable as hermes and browser_exec availability. woow-provision no longer seeds the
 retired browser.backend=off selector, leaving existing user configuration intact.
